@@ -41,8 +41,8 @@ clearly labeled **mock** that must be replaced before those features are real.
 | Frontend | Next.js 15 (App Router), React 19, TypeScript, Tailwind CSS |
 | Backend  | NestJS 10, TypeScript, REST API |
 | Database | PostgreSQL 16 + Prisma ORM (versioned migrations) |
-| Storage  | S3-compatible object storage (MinIO in dev) — *wired in Phase 4* |
-| Auth     | JWT access + refresh tokens in httpOnly cookies, bcrypt password hashing |
+| Storage  | S3-compatible object storage (SeaweedFS in dev) — *wired in Phase 4* |
+| Auth     | Better Auth: database-backed sessions, scrypt password hashing, rate limiting |
 
 Monorepo managed with pnpm workspaces + Turborepo:
 
@@ -81,7 +81,7 @@ wedding's data by changing an ID in a URL — this is enforced and tested.
 
 - Node.js 20+
 - pnpm 9+ (`corepack enable`, or install from https://pnpm.io)
-- Docker Desktop (for PostgreSQL, Redis, MinIO)
+- Docker Desktop (for PostgreSQL, Redis, and SeaweedFS as local S3)
 
 ### 1. Install dependencies
 
@@ -96,18 +96,23 @@ cp .env.example .env
 ```
 
 The defaults work out of the box for local development. Host ports are shifted
-to an uncommon range (Postgres `55432`, Redis `56379`, MinIO `59000/59001`) to
+to an uncommon range (Postgres `55432`, Redis `56379`, S3 `59000`) to
 avoid clashing with any existing local services. Change them in `.env` if
 needed.
 
-> Replace the `JWT_*` secrets with strong random values for any shared or
+> Replace `BETTER_AUTH_SECRET` with a strong random value for any shared or
 > production environment.
 
 ### 3. Start infrastructure
 
 ```bash
-pnpm db:up        # starts postgres, redis, minio via docker compose
+pnpm db:up        # starts postgres, redis, and s3 (SeaweedFS) via docker compose
 ```
+
+> Local S3 uses SeaweedFS, not MinIO. MinIO's Docker images are no longer
+> published, so `minio/minio` cannot be pulled. SeaweedFS speaks the same S3 API.
+> Its dev credentials are in `docker/seaweedfs/s3.json` and must match the
+> `S3_ACCESS_KEY` / `S3_SECRET_KEY` values in `.env`.
 
 ### 4. Apply migrations and seed sample data
 
@@ -121,7 +126,7 @@ pnpm db:seed      # loads three sample weddings + accounts
 In two terminals (or use `pnpm dev` from the root to run both via Turborepo):
 
 ```bash
-pnpm --filter @wedlink/api dev     # http://localhost:4100/api
+pnpm --filter @wedlink/api dev     # http://127.0.0.1:4100/api (loopback only)
 pnpm --filter @wedlink/web dev     # http://localhost:3000
 ```
 
@@ -143,15 +148,17 @@ These credentials are for local development only. Never use them elsewhere.
 
 ## API (Phase 1)
 
-Base URL: `http://localhost:4100/api`
+Base URL: `http://localhost:3000/api`. The web app proxies these calls to the
+API, which listens on `127.0.0.1:4100` only. Auth routes are served by Better
+Auth and must send an `Origin` header listed in `CORS_ORIGIN`.
 
 | Method | Path | Description | Access |
 |--------|------|-------------|--------|
-| POST | `/auth/register` | Create account | Public |
-| POST | `/auth/login` | Sign in (sets cookies) | Public |
-| POST | `/auth/refresh` | Rotate tokens | Cookie |
-| POST | `/auth/logout` | Sign out | Cookie |
-| GET  | `/auth/me` | Current user | Authenticated |
+| POST | `/auth/sign-up/email` | Create account (does not sign in) | Public, 3/min per IP |
+| POST | `/auth/sign-in/email` | Sign in (sets session cookie) | Public, 5/min per IP |
+| GET  | `/auth/get-session` | Current session (extends it after 1 day of use) | Cookie |
+| POST | `/auth/sign-out` | Sign out (deletes the session) | Cookie |
+| GET  | `/me` | Current user profile | Authenticated |
 | POST | `/weddings` | Create a wedding (creator becomes owner) | Authenticated |
 | GET  | `/weddings` | List weddings you can manage | Authenticated |
 | GET  | `/weddings/selector/mine` | Compact list for the wedding selector | Authenticated |
@@ -181,9 +188,21 @@ These routes exist, are guarded, and are reachable — their logic is a TODO.
 
 ## Security notes
 
-- Passwords hashed with bcrypt (cost 12).
-- Access + refresh tokens delivered as httpOnly, SameSite=Lax cookies; refresh
-  tokens are hashed at rest and rotated on use.
+- Authentication uses [Better Auth](https://better-auth.com), configured in
+  `apps/api/src/auth/auth.ts`. Passwords are hashed with scrypt.
+- Sessions live in Postgres and every request checks them there, so signing out
+  or deactivating a user takes effect immediately. A session lasts 7 days and is
+  extended after each day of use.
+- The session cookie is httpOnly and SameSite=Lax, and Secure in production.
+  Sign-in requests from origins not listed in `CORS_ORIGIN` are refused.
+- Rate limits: 5 sign-ins and 3 sign-ups per minute per IP, stored in Postgres.
+  `TRUST_PROXY` must stay `false` unless a reverse proxy in front of Next.js
+  overwrites `X-Forwarded-For`. Otherwise attackers could fake their IP.
+- Sign-up never makes a user `SUPER_ADMIN`, and its response is the same
+  whether or not the email is already registered.
+- The API listens on `127.0.0.1` and is reached only through the Next.js proxy.
+- Not built yet: password reset and email verification (they need a real email
+  provider), and two-factor login.
 - Every wedding-scoped request is authorized against a database-backed
   membership — client-supplied IDs are never trusted.
 - Server-side request validation via `class-validator` DTOs with a global
@@ -203,7 +222,7 @@ logic TODO). Full detail in `docs/BUILD-GUIDE.md`.
   invitation designer, templates, QR generation, RSVP.
 - **Phase 3 — Check-in** 🔲 QR scanner, concurrency-safe check-in, event-specific
   access, attendance reports.
-- **Phase 4 — Albums** 🔲 media storage (MinIO/S3), uploads, privacy, guest
+- **Phase 4 — Albums** 🔲 media storage (S3), uploads, privacy, guest
   uploads, moderation.
 - **Phase 5 — Production readiness** 🔲 automated test suite, performance,
   logging, backups, deployment docs.

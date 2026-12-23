@@ -15,14 +15,14 @@ import {
   UpdateWeddingDto,
   ChangeStatusDto,
 } from './dto/wedding.dto';
-import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { SessionAuthGuard } from '../auth/session-auth.guard';
 import { WeddingAccessGuard } from '../auth/wedding-access.guard';
 import { RequireWeddingPermission } from '../auth/require-wedding-permission.decorator';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { AuthUser } from '../auth/auth.types';
 
 @Controller('weddings')
-@UseGuards(JwtAuthGuard)
+@UseGuards(SessionAuthGuard)
 export class WeddingsController {
   constructor(private readonly weddings: WeddingsService) {}
 

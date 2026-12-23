@@ -17,7 +17,8 @@ your understanding from the schema if the two ever disagree.
 erDiagram
   User ||--o{ WeddingMembership : has
   User ||--o{ Wedding : owns
-  User ||--o{ RefreshToken : has
+  User ||--o{ Session : has
+  User ||--o{ Account : has
   Wedding ||--o{ WeddingMembership : grants
   Wedding ||--o{ WeddingEvent : contains
   Wedding ||--o{ Guest : has
@@ -46,7 +47,7 @@ erDiagram
   User {
     string id PK
     string email UK
-    string passwordHash
+    bool emailVerified
     enum platformRole
   }
   Wedding {

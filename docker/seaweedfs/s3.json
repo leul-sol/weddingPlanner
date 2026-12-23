@@ -1,0 +1,14 @@
+{
+  "identities": [
+    {
+      "name": "wedlink-dev",
+      "credentials": [
+        {
+          "accessKey": "wedlink_s3",
+          "secretKey": "wedlink_s3_dev_secret"
+        }
+      ],
+      "actions": ["Admin", "Read", "Write", "List", "Tagging"]
+    }
+  ]
+}

@@ -1,12 +1,12 @@
 import { Controller, Get, Param, Query, UseGuards } from '@nestjs/common';
 import { WeddingPermission } from '@wedlink/shared';
 import { ReportsService } from './reports.service';
-import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { SessionAuthGuard } from '../auth/session-auth.guard';
 import { WeddingAccessGuard } from '../auth/wedding-access.guard';
 import { RequireWeddingPermission } from '../auth/require-wedding-permission.decorator';
 
 @Controller('weddings/:weddingId/reports')
-@UseGuards(JwtAuthGuard, WeddingAccessGuard)
+@UseGuards(SessionAuthGuard, WeddingAccessGuard)
 export class ReportsController {
   constructor(private readonly reports: ReportsService) {}
 

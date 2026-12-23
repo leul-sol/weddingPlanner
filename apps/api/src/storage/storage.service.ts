@@ -3,8 +3,8 @@ import { Injectable, Logger } from '@nestjs/common';
 /**
  * Object-storage abstraction for wedding media — Phase 4 (spec §9.2, §16).
  *
- * The receiving team should implement this against the S3-compatible MinIO
- * instance already provided in docker-compose (env: S3_ENDPOINT, S3_BUCKET,
+ * The receiving team should implement this against the S3-compatible
+ * SeaweedFS instance already provided in docker-compose (env: S3_ENDPOINT, S3_BUCKET,
  * S3_ACCESS_KEY, S3_SECRET_KEY). Media must be stored in PRIVATE object
  * storage and served via short-lived signed URLs — never public buckets and
  * never large binaries in Postgres (spec §9.2).
@@ -23,14 +23,15 @@ export const STORAGE_SERVICE = Symbol('STORAGE_SERVICE');
  * ⚠️ MOCK IMPLEMENTATION — NOT REAL STORAGE.
  *
  * This mock lets the API boot and the media flow be wired end-to-end before
- * S3/MinIO is integrated. It returns fake URLs and does NOT persist bytes.
+ * S3 is integrated. It returns fake URLs and does NOT persist bytes.
  * It must be replaced before any media feature is considered functional
  * (spec §16: "Do not represent ... database operations as production
  * functionality").
  *
  * TODO(Phase 4): replace with a real S3 client implementation, e.g.
  *   - use @aws-sdk/client-s3 + @aws-sdk/s3-request-presigner
- *   - point at env.S3_ENDPOINT with forcePathStyle: true for MinIO
+ *   - point at env.S3_ENDPOINT with forcePathStyle: true (needed for SeaweedFS)
+ *   - create env.S3_BUCKET on startup if it does not exist (SeaweedFS starts empty)
  *   - getUploadUrl -> getSignedUrl(PutObjectCommand), short expiry
  *   - getDownloadUrl -> getSignedUrl(GetObjectCommand), short expiry
  *   - generate thumbnails on upload completion (sharp) where supported

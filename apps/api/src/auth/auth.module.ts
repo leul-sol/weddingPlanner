@@ -1,13 +1,24 @@
 import { Module } from '@nestjs/common';
-import { JwtModule } from '@nestjs/jwt';
-import { AuthService } from './auth.service';
-import { AuthController } from './auth.controller';
-import { JwtAuthGuard } from './jwt-auth.guard';
+import { PrismaService } from '../prisma/prisma.service';
+import { BETTER_AUTH } from './auth.constants';
+import { createAuth } from './auth';
+import { SessionAuthGuard } from './session-auth.guard';
+import { MeController } from './me.controller';
 
+/**
+ * Provides the Better Auth instance (shared Prisma client) and the
+ * SessionAuthGuard. Feature modules import this module to use the guard.
+ */
 @Module({
-  imports: [JwtModule.register({})],
-  providers: [AuthService, JwtAuthGuard],
-  controllers: [AuthController],
-  exports: [JwtAuthGuard, JwtModule],
+  providers: [
+    {
+      provide: BETTER_AUTH,
+      useFactory: (prisma: PrismaService) => createAuth(prisma),
+      inject: [PrismaService],
+    },
+    SessionAuthGuard,
+  ],
+  controllers: [MeController],
+  exports: [BETTER_AUTH, SessionAuthGuard],
 })
 export class AuthModule {}

@@ -1,13 +1,13 @@
 import { Controller, Get, Param, Post, UseGuards } from '@nestjs/common';
 import { WeddingPermission } from '@wedlink/shared';
 import { RsvpService } from './rsvp.service';
-import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { SessionAuthGuard } from '../auth/session-auth.guard';
 import { WeddingAccessGuard } from '../auth/wedding-access.guard';
 import { RequireWeddingPermission } from '../auth/require-wedding-permission.decorator';
 
 /** Authenticated RSVP views for organizers (spec §7, §10). */
 @Controller('weddings/:weddingId/rsvp')
-@UseGuards(JwtAuthGuard, WeddingAccessGuard)
+@UseGuards(SessionAuthGuard, WeddingAccessGuard)
 export class RsvpController {
   constructor(private readonly rsvp: RsvpService) {}
 

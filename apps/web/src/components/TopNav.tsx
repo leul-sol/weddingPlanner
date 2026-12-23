@@ -16,7 +16,8 @@ export function TopNav({
   const router = useRouter();
 
   async function signOut() {
-    await api.post('/auth/logout');
+    // Better Auth deletes the session row, so it stops working at once.
+    await api.post('/auth/sign-out');
     router.push('/login');
     router.refresh();
   }

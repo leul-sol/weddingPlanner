@@ -1,12 +1,12 @@
 import { Controller, Get, Param, Post, UseGuards } from '@nestjs/common';
 import { WeddingPermission } from '@wedlink/shared';
 import { TemplatesService } from './templates.service';
-import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { SessionAuthGuard } from '../auth/session-auth.guard';
 import { WeddingAccessGuard } from '../auth/wedding-access.guard';
 import { RequireWeddingPermission } from '../auth/require-wedding-permission.decorator';
 
 @Controller('templates')
-@UseGuards(JwtAuthGuard)
+@UseGuards(SessionAuthGuard)
 export class TemplatesController {
   constructor(private readonly templates: TemplatesService) {}
 
@@ -19,7 +19,7 @@ export class TemplatesController {
 
 /** Wedding-scoped customization of a template (spec §5.1). */
 @Controller('weddings/:weddingId/templates')
-@UseGuards(JwtAuthGuard, WeddingAccessGuard)
+@UseGuards(SessionAuthGuard, WeddingAccessGuard)
 export class WeddingTemplatesController {
   constructor(private readonly templates: TemplatesService) {}
 

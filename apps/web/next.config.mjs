@@ -4,7 +4,8 @@ const nextConfig = {
   transpilePackages: ['@wedlink/shared'],
   async rewrites() {
     // Proxy API calls to the NestJS backend so cookies share the origin in dev.
-    const api = process.env.API_PROXY_URL ?? 'http://localhost:4100';
+    // 127.0.0.1, not "localhost": the API listens on IPv4 loopback only.
+    const api = process.env.API_PROXY_URL ?? 'http://127.0.0.1:4100';
     return [{ source: '/api/:path*', destination: `${api}/api/:path*` }];
   },
 };

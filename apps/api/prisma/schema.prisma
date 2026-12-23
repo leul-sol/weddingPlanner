@@ -84,38 +84,92 @@ enum GuestLanguage {
 
 // ─────────────────────────── Identity & access ───────────────────────────
 
-model User {
-  id           String       @id @default(cuid())
-  email        String       @unique
-  passwordHash String
-  name         String
-  platformRole PlatformRole @default(USER)
-  isActive     Boolean      @default(true)
-  createdAt    DateTime     @default(now())
-  updatedAt    DateTime     @updatedAt
+// Authentication is handled by Better Auth (apps/api/src/auth/auth.ts).
+// The User, Session, Account, Verification and RateLimit models below follow
+// Better Auth's core schema. Passwords are NOT on User: Better Auth stores the
+// scrypt hash in Account.password (providerId = "credential").
+// platformRole and isActive are WedLink fields that Better Auth treats as
+// server-owned (input: false), so users can never set them via sign-up.
 
+model User {
+  id            String       @id @default(cuid())
+  email         String       @unique
+  emailVerified Boolean      @default(false)
+  name          String
+  image         String?
+  platformRole  PlatformRole @default(USER)
+  isActive      Boolean      @default(true)
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  sessions      Session[]
+  accounts      Account[]
   ownedWeddings Wedding[]           @relation("WeddingOwner")
   memberships   WeddingMembership[]
   checkIns      CheckInRecord[]
   moderations   MediaModerationRecord[]
   auditLogs     AuditLog[]
-  refreshTokens RefreshToken[]
 
   @@index([platformRole])
 }
 
-model RefreshToken {
-  id        String   @id @default(cuid())
-  userId    String
-  tokenHash String
+/// Better Auth server-side session. Deleting a row ends that session at once.
+model Session {
+  id        String   @id
   expiresAt DateTime
-  revokedAt DateTime?
+  token     String   @unique
   createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  ipAddress String?
+  userAgent String?
+  userId    String
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
-  @@index([tokenHash])
+}
+
+/// Better Auth login method. For email/password, providerId = "credential"
+/// and password holds the scrypt hash.
+model Account {
+  id                    String    @id
+  accountId             String
+  providerId            String
+  userId                String
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+/// Better Auth short-lived tokens (email verification, password reset).
+model Verification {
+  id         String   @id
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+}
+
+/// Better Auth rate-limit counters, stored in Postgres so limits hold across
+/// restarts and multiple API instances.
+model RateLimit {
+  id          String @id
+  key         String @unique
+  count       Int
+  lastRequest BigInt
 }
 
 model WeddingMembership {

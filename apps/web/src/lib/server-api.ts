@@ -4,7 +4,7 @@ import { cookies } from 'next/headers';
  * Server-side fetch to the backend. Forwards the incoming auth cookies so
  * server components render with the authenticated user's data.
  */
-const API_BASE = process.env.API_PROXY_URL ?? 'http://localhost:4100';
+const API_BASE = process.env.API_PROXY_URL ?? 'http://127.0.0.1:4100';
 
 export async function serverGet<T>(path: string): Promise<T | null> {
   const cookieStore = await cookies();

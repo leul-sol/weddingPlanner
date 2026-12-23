@@ -9,7 +9,7 @@ import {
 } from '@nestjs/common';
 import { WeddingPermission } from '@wedlink/shared';
 import { CheckinService } from './checkin.service';
-import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { SessionAuthGuard } from '../auth/session-auth.guard';
 import { WeddingAccessGuard } from '../auth/wedding-access.guard';
 import { RequireWeddingPermission } from '../auth/require-wedding-permission.decorator';
 import { CurrentUser } from '../auth/current-user.decorator';
@@ -20,7 +20,7 @@ import { AuthUser } from '../auth/auth.types';
  * are wedding-scoped so entrance staff can only act on their assigned wedding.
  */
 @Controller('weddings/:weddingId/events/:eventId/checkin')
-@UseGuards(JwtAuthGuard, WeddingAccessGuard)
+@UseGuards(SessionAuthGuard, WeddingAccessGuard)
 export class CheckinController {
   constructor(private readonly checkin: CheckinService) {}
 

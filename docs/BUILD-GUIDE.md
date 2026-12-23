@@ -11,7 +11,7 @@ Status legend: ✅ implemented · 🔲 stubbed (returns 501, has TODOs)
 
 ## Phase 1 — Foundation ✅ (done)
 
-Monorepo, database schema + migrations, auth (JWT cookies + bcrypt), RBAC
+Monorepo, database schema + migrations, auth (Better Auth: database sessions, scrypt, rate limiting), RBAC
 (platform + wedding guards), multi-wedding isolation, wedding CRUD + selector,
 admin/wedding dashboards from real records, idempotent seed, web shell.
 
@@ -63,7 +63,7 @@ Acceptance: #12–#17. Relevant test scenarios: 3, 4, 5, 6, 7, 8.
 |---|---|---|
 | `albums` | §9.1, §9.4 | Album CRUD, privacy (PRIVATE/INVITED/PUBLIC), public access by token |
 | `albums` (MediaService) | §9.2, §9.3 | Upload (presigned URL), guest uploads, moderation (approve/reject), delete |
-| `storage` | §9.2, §16 | Replace `MockStorageService` with a real S3/MinIO client |
+| `storage` | §9.2, §16 | Replace `MockStorageService` with a real S3 client (SeaweedFS locally, any S3 provider in production) |
 
 Key rules:
 - Media lives in **private** object storage; serve via short-lived signed URLs.

@@ -15,7 +15,7 @@ import { NotImplementedException } from '@nestjs/common';
  *   2. Follow the "golden path" pattern documented in CONTRIBUTING.md
  *      (see the Weddings module for a complete, working reference).
  *   3. Keep wedding isolation intact: wedding-scoped routes must use
- *      JwtAuthGuard + WeddingAccessGuard and the correct @RequireWeddingPermission.
+ *      SessionAuthGuard + WeddingAccessGuard and the correct @RequireWeddingPermission.
  *   4. Delete the notImplemented() call once the method works.
  */
 export function notImplemented(feature: string): never {

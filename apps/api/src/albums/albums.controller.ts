@@ -10,14 +10,14 @@ import {
 import { WeddingPermission } from '@wedlink/shared';
 import { AlbumsService } from './albums.service';
 import { MediaService } from './media.service';
-import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { SessionAuthGuard } from '../auth/session-auth.guard';
 import { WeddingAccessGuard } from '../auth/wedding-access.guard';
 import { RequireWeddingPermission } from '../auth/require-wedding-permission.decorator';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { AuthUser } from '../auth/auth.types';
 
 @Controller('weddings/:weddingId/albums')
-@UseGuards(JwtAuthGuard, WeddingAccessGuard)
+@UseGuards(SessionAuthGuard, WeddingAccessGuard)
 export class AlbumsController {
   constructor(
     private readonly albums: AlbumsService,

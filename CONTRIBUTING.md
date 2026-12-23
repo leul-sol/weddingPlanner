@@ -12,7 +12,7 @@ this document.
 apps/
   api/        NestJS backend
     src/
-      auth/         JWT auth + guards (JwtAuthGuard, WeddingAccessGuard, PlatformRolesGuard)
+      auth/         Better Auth config (auth.ts) + guards (SessionAuthGuard, WeddingAccessGuard, PlatformRolesGuard)
       weddings/     Phase 1 — the GOLDEN PATH reference module (fully implemented)
       admin/        Phase 1 — platform-wide stats
       guests/       Phase 2 stub — detailed reference stub
@@ -44,7 +44,7 @@ Prerequisites: Node 20+, pnpm 9+, Docker Desktop.
 ```bash
 pnpm install
 cp .env.example .env
-pnpm db:up        # postgres, redis, minio
+pnpm db:up        # postgres, redis, s3 (SeaweedFS)
 pnpm db:migrate
 pnpm db:seed
 pnpm dev          # api on :4100, web on :3000
@@ -78,7 +78,7 @@ with acceptance criteria. When you implement a method, write the logic and
 
 ```ts
 @Controller('weddings/:weddingId/<resource>')
-@UseGuards(JwtAuthGuard, WeddingAccessGuard)
+@UseGuards(SessionAuthGuard, WeddingAccessGuard)
 export class ThingController {
   @Get()
   @RequireWeddingPermission(WeddingPermission.SOMETHING_VIEW)
@@ -90,7 +90,7 @@ export class ThingController {
 
 - Public, guest-facing (token-based) endpoints go under a separate
   `@Controller('public/...')` with **no** wedding guard.
-- Platform-admin endpoints use `@UseGuards(JwtAuthGuard, PlatformRolesGuard)` +
+- Platform-admin endpoints use `@UseGuards(SessionAuthGuard, PlatformRolesGuard)` +
   `@PlatformRoles(PlatformRole.SUPER_ADMIN)`.
 
 ### Data access
@@ -135,13 +135,12 @@ quirks were worked through during setup. The reliable commands:
   ```bash
   pnpm --filter @wedlink/api build
   ```
-  If a module is "not found" at runtime after moving files, the incremental
-  build cache is stale — delete `apps/api/dist` and `*.tsbuildinfo`, then
-  rebuild.
-- **Run the API** needs `DATABASE_URL` and the JWT secrets in the environment.
+  The build cache lives inside `dist` so a rebuild is always complete. If a
+  module is ever "not found" at runtime, delete `apps/api/dist` and rebuild.
+- **Run the API** needs `DATABASE_URL` and `BETTER_AUTH_SECRET` (32+ characters) in the environment.
   `pnpm --filter @wedlink/api dev` picks up the root `.env`.
 - **Seed is idempotent** — safe to re-run; it resets tables first.
-- Every feature module must `imports: [AuthModule]` so `JwtService` resolves for
+- Every feature module must `imports: [AuthModule]` so the Better Auth instance resolves for
   the guards. Forgetting this is the most common DI error.
 
 ---

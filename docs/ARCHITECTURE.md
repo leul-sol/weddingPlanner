@@ -22,7 +22,7 @@ graph TD
   W[Next.js Web App<br/>apps/web]
   API[NestJS API<br/>apps/api]
   DB[(PostgreSQL)]
-  OBJ[(Object Storage<br/>S3 / MinIO)]
+  OBJ[(Object Storage<br/>S3-compatible)]
 
   A --> W
   B --> W
@@ -49,7 +49,7 @@ The three areas from the spec map onto the same stack:
 graph LR
   subgraph Cross-cutting
     PRISMA[PrismaModule]
-    AUTH[AuthModule<br/>JWT + guards]
+    AUTH[AuthModule<br/>Better Auth + guards]
     STORAGE[StorageModule<br/>MOCK -> S3]
     NOTIF[NotificationsModule<br/>mock mode]
     AUDIT[AuditModule]
@@ -75,7 +75,7 @@ graph LR
   STORAGE --> ALB
 ```
 
-Every feature module imports `AuthModule` (for `JwtService` + guards) and uses
+Every feature module imports `AuthModule` (for the Better Auth instance + `SessionAuthGuard`) and uses
 the global `PrismaModule`. `StorageModule`, `NotificationsModule`, and
 `AuditModule` are `@Global` and injectable anywhere.
 
@@ -87,9 +87,9 @@ Two independent layers combine to authorize every request.
 
 ```mermaid
 graph TD
-  REQ[Incoming request] --> JWT{JwtAuthGuard<br/>valid token?}
-  JWT -- no --> R401[401 Unauthorized]
-  JWT -- yes --> PLAT{Platform role route?}
+  REQ[Incoming request] --> SES{SessionAuthGuard<br/>valid session?}
+  SES -- no --> R401[401 Unauthorized]
+  SES -- yes --> PLAT{Platform role route?}
   PLAT -- SUPER_ADMIN required --> PG{PlatformRolesGuard}
   PG -- fail --> R403[403 Forbidden]
   PLAT -- wedding-scoped --> WAG{WeddingAccessGuard}
@@ -122,7 +122,7 @@ See `apps/api/src/auth/` for the guard implementations and
 Consequences every contributor must uphold:
 
 1. Wedding-scoped controllers use the path `weddings/:weddingId/...` and apply
-   `@UseGuards(JwtAuthGuard, WeddingAccessGuard)`.
+   `@UseGuards(SessionAuthGuard, WeddingAccessGuard)`.
 2. Every wedding-owned Prisma query filters by `weddingId`.
 3. When mutating a child record (guest, invitation, media), assert its
    `weddingId` matches the verified context before writing (defense in depth
@@ -144,8 +144,8 @@ sequenceDiagram
   participant DB as PostgreSQL
 
   U->>WEB: GET /dashboard/weddings/:id
-  WEB->>API: GET /api/weddings/:id/dashboard (forwards auth cookie)
-  API->>API: JwtAuthGuard verifies access token
+  WEB->>API: GET /api/weddings/:id/dashboard (forwards session cookie)
+  API->>API: SessionAuthGuard looks up session in DB
   API->>DB: load WeddingMembership(user, weddingId)
   alt no membership
     API-->>WEB: 403
@@ -172,7 +172,7 @@ sequenceDiagram
   participant DB as PostgreSQL
 
   S->>API: POST .../checkin/admit { token, count }
-  API->>API: JwtAuthGuard + WeddingAccessGuard (CHECKIN_SCAN)
+  API->>API: SessionAuthGuard + WeddingAccessGuard (CHECKIN_SCAN)
   API->>DB: BEGIN TX
   API->>DB: SELECT ... FROM Invitation WHERE token=? FOR UPDATE
   Note over API,DB: row lock serializes concurrent scans
@@ -202,8 +202,8 @@ is in `apps/api/src/checkin/checkin.service.ts`.
 | Backend | NestJS 10 | Module/guard/DI model maps cleanly onto the access-control design |
 | ORM | Prisma 6 | Typed queries, versioned migrations, transactions for concurrency safety |
 | DB | PostgreSQL 16 | Relational integrity, row locking, (optional) row-level security |
-| Auth | JWT (httpOnly cookies) + bcrypt | Stateless access + rotating refresh tokens, no secrets in the browser |
-| Storage | S3-compatible (MinIO dev) | Private media + signed URLs; never large binaries in Postgres |
+| Auth | Better Auth (database sessions, scrypt) | Maintained library; sign-out and revocation take effect at once; built-in rate limiting and CSRF origin checks |
+| Storage | S3-compatible (SeaweedFS in dev) | Private media + signed URLs; never large binaries in Postgres |
 | Monorepo | pnpm workspaces + Turborepo | Shared types in one place, coordinated builds |
 
 See `docs/DATABASE.md` for the data model and `docs/BUILD-GUIDE.md` for the

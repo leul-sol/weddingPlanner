@@ -25,6 +25,14 @@ async function request<T>(
     },
   });
 
+  if (res.status === 429) {
+    const retry = res.headers.get('X-Retry-After');
+    throw new ApiError(
+      429,
+      `Too many attempts. Please wait ${retry ? `${retry} seconds` : 'a minute'} and try again.`,
+    );
+  }
+
   if (!res.ok) {
     let message = res.statusText;
     try {

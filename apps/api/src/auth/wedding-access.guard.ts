@@ -25,7 +25,7 @@ export interface WeddingContext {
 
 /**
  * The core isolation guard. For any route carrying a weddingId, it:
- *  1. Requires an authenticated user (JwtAuthGuard must run first).
+ *  1. Requires an authenticated user (SessionAuthGuard must run first).
  *  2. SUPER_ADMIN is granted full access (platform oversight).
  *  3. Otherwise loads the user's WeddingMembership for THAT wedding from
  *     the database. No membership -> 403. The client's weddingId is never

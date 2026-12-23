@@ -17,7 +17,7 @@ export default function LoginPage() {
     setError(null);
     setLoading(true);
     try {
-      await api.post('/auth/login', { email, password });
+      await api.post('/auth/sign-in/email', { email, password });
       router.push('/dashboard');
       router.refresh();
     } catch (err) {

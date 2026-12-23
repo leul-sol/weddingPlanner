@@ -15,7 +15,7 @@ import {
   UpdateGuestDto,
   ImportGuestsDto,
 } from './dto/guest.dto';
-import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { SessionAuthGuard } from '../auth/session-auth.guard';
 import { WeddingAccessGuard } from '../auth/wedding-access.guard';
 import { RequireWeddingPermission } from '../auth/require-wedding-permission.decorator';
 
@@ -27,7 +27,7 @@ import { RequireWeddingPermission } from '../auth/require-wedding-permission.dec
  * it when stubbing/implementing other nested resources.
  */
 @Controller('weddings/:weddingId/guests')
-@UseGuards(JwtAuthGuard, WeddingAccessGuard)
+@UseGuards(SessionAuthGuard, WeddingAccessGuard)
 export class GuestsController {
   constructor(private readonly guests: GuestsService) {}
 

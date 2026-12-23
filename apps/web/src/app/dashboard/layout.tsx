@@ -8,7 +8,7 @@ export default async function DashboardLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const me = await serverGet<Me>('/auth/me');
+  const me = await serverGet<Me>('/me');
   if (!me) {
     redirect('/login');
   }

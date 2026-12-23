@@ -18,7 +18,11 @@ export default function RegisterPage() {
     setError(null);
     setLoading(true);
     try {
-      await api.post('/auth/register', { name, email, password });
+      // Sign-up deliberately does not sign in (autoSignIn: false), so it gives
+      // the same answer whether or not the email already exists. Signing in as
+      // a second step keeps the "create account and continue" flow.
+      await api.post('/auth/sign-up/email', { name, email, password });
+      await api.post('/auth/sign-in/email', { email, password });
       router.push('/dashboard');
       router.refresh();
     } catch (err) {

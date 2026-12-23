@@ -9,8 +9,9 @@
  * ONLY. Never use these in a real environment.
  */
 import { PrismaClient } from '@prisma/client';
-import * as bcrypt from 'bcryptjs';
-import { randomBytes } from 'crypto';
+// Better Auth's own scrypt hasher, so seeded passwords verify at sign-in.
+import { hashPassword } from 'better-auth/crypto';
+import { randomBytes, randomUUID } from 'crypto';
 import {
   PlatformRole,
   WeddingRole,
@@ -31,26 +32,34 @@ function token(bytes = 32): string {
     .replace(/=+$/, '');
 }
 
-async function hash(pw: string): Promise<string> {
-  return bcrypt.hash(pw, 12);
-}
-
+/**
+ * Create a user plus the Better Auth "credential" account that holds the
+ * password hash (Better Auth keeps passwords in Account, not User).
+ */
 async function createUser(
   email: string,
   name: string,
   password: string,
   platformRole: PlatformRole = PlatformRole.USER,
 ) {
-  return prisma.user.upsert({
-    where: { email },
-    update: {},
-    create: {
+  const user = await prisma.user.create({
+    data: {
       email,
       name,
-      passwordHash: await hash(password),
       platformRole,
+      emailVerified: true, // seeded dev accounts are treated as verified
     },
   });
+  await prisma.account.create({
+    data: {
+      id: randomUUID(),
+      accountId: user.id,
+      providerId: 'credential',
+      userId: user.id,
+      password: await hashPassword(password),
+    },
+  });
+  return user;
 }
 
 interface WeddingSpec {
@@ -196,7 +205,10 @@ async function reset() {
   await prisma.auditLog.deleteMany();
   await prisma.weddingMembership.deleteMany();
   await prisma.wedding.deleteMany();
-  await prisma.refreshToken.deleteMany();
+  await prisma.session.deleteMany();
+  await prisma.account.deleteMany();
+  await prisma.verification.deleteMany();
+  await prisma.rateLimit.deleteMany();
   await prisma.notification.deleteMany();
   await prisma.user.deleteMany();
 }
