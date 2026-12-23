@@ -147,9 +147,22 @@ quirks were worked through during setup. The reliable commands:
 
 ## Testing
 
-Automated tests are a Phase 5 deliverable. When adding tests, cover the twelve
-acceptance scenarios in `docs/BUILD-GUIDE.md`. Prefer testing isolation and
-concurrency behaviors against a real test database rather than mocks.
+Run `pnpm test` from the repo root (Docker must be running).
+
+- Tests live in `apps/api/test/*.test.mts` and use Node's built-in test runner,
+  so there is no Jest or extra framework to learn.
+- They are end-to-end: `test/helpers.mts` migrates and seeds a separate
+  `<db>_test` database, starts the built API on port 4199, and sends real HTTP
+  requests with real Better Auth sessions. Nothing is mocked.
+- Your development database is never touched. The helper refuses to run
+  against any database whose name does not end in `_test`.
+- Use the `Client` class (it keeps its own cookie jar) and the seeded
+  `ACCOUNTS`. Call `signIn(env, client, email, password)`; it resets the rate
+  limiter so ordinary sign-ins never trip it.
+
+Every new feature should add a test file covering its rules, especially
+wedding isolation (owner A must get 403 on wedding B's data) and the twelve
+acceptance scenarios in `docs/BUILD-GUIDE.md`.
 
 ---
 

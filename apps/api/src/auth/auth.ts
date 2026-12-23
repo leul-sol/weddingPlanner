@@ -114,6 +114,10 @@ export function createAuth(prisma: PrismaClient) {
     },
 
     advanced: {
+      // Explicit on purpose: Better Auth turns the origin (CSRF) check OFF
+      // when NODE_ENV=test unless this is set, so tests would not exercise
+      // the same protection production runs with.
+      disableOriginCheck: false,
       cookiePrefix: 'wedlink',
       useSecureCookies: isProduction,
       ipAddress: {

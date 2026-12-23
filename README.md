@@ -79,7 +79,7 @@ wedding's data by changing an ID in a URL — this is enforced and tested.
 
 ### Prerequisites
 
-- Node.js 20+
+- Node.js 22.18+ (24 recommended; see `.nvmrc`)
 - pnpm 9+ (`corepack enable`, or install from https://pnpm.io)
 - Docker Desktop (for PostgreSQL, Redis, and SeaweedFS as local S3)
 
@@ -131,6 +131,16 @@ pnpm --filter @wedlink/web dev     # http://localhost:3000
 ```
 
 Open http://localhost:3000.
+
+### 6. Run the tests
+
+```bash
+pnpm test         # builds the API, then runs the end-to-end tests
+```
+
+The tests start the real API on port 4199 against a separate `wedlink_test`
+database (created automatically), so your development data is never touched.
+Docker must be running.
 
 ### Sample accounts (development only)
 
@@ -238,4 +248,4 @@ yet and must not be presented as working:
   returns fake `mock://` URLs and stores no bytes.
 - Email/SMS/WhatsApp delivery — `notifications` runs in **mock mode** when
   provider credentials are absent and records `deliveryStatus = 'MOCK'`.
-- Automated test suite.
+- Tests for Phases 2–5 (the existing suite covers auth and wedding isolation).

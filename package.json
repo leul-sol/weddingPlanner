@@ -5,12 +5,12 @@
   "description": "WedLink — Multi-wedding digital invitation, QR guest verification, and album management platform",
   "packageManager": "pnpm@12.11.2",
   "engines": {
-    "node": ">=20"
+    "node": ">=22.18.0"
   },
   "scripts": {
     "dev": "turbo run dev",
     "build": "turbo run build",
-    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
     "test": "turbo run test",
     "db:up": "docker compose up -d",
     "db:down": "docker compose down",
