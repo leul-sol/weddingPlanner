@@ -4,6 +4,7 @@ import {
   WeddingRole,
   WeddingStatus,
   DEFAULT_ROLE_PERMISSIONS,
+  DEFAULT_GUEST_CATEGORIES,
 } from '@wedlink/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuthUser } from '../auth/auth.types';
@@ -50,6 +51,11 @@ export class WeddingsService {
           role: WeddingRole.OWNER,
           permissions: DEFAULT_ROLE_PERMISSIONS[WeddingRole.OWNER],
         },
+      });
+
+      // Starter guest categories; the couple can rename or delete them.
+      await tx.guestCategory.createMany({
+        data: DEFAULT_GUEST_CATEGORIES.map((name) => ({ weddingId: wedding.id, name })),
       });
 
       await tx.auditLog.create({

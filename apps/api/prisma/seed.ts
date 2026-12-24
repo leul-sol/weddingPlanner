@@ -20,6 +20,7 @@ import {
   InvitationStatus,
   RSVPStatus,
   DEFAULT_ROLE_PERMISSIONS,
+  DEFAULT_GUEST_CATEGORIES,
 } from '@wedlink/shared';
 
 const prisma = new PrismaClient();
@@ -70,7 +71,15 @@ interface WeddingSpec {
   ownerEmail: string;
   ownerName: string;
   venue: string;
-  guests: Array<{ first: string; last: string; group?: number }>;
+  guests: Array<{
+    first: string;
+    last: string;
+    group?: number;
+    /** Normalized form: digits with optional leading "+". */
+    phone?: string;
+    email?: string;
+    category?: string;
+  }>;
 }
 
 async function seedWedding(spec: WeddingSpec, organizerId: string) {
@@ -134,6 +143,15 @@ async function seedWedding(spec: WeddingSpec, organizerId: string) {
     },
   });
 
+  // Starter guest categories (same list a newly created wedding gets).
+  await prisma.guestCategory.createMany({
+    data: DEFAULT_GUEST_CATEGORIES.map((name) => ({ weddingId: wedding.id, name })),
+  });
+  const categories = await prisma.guestCategory.findMany({
+    where: { weddingId: wedding.id },
+  });
+  const categoryId = (name: string) => categories.find((c) => c.name === name)?.id;
+
   // Guests + invitations.
   for (const g of spec.guests) {
     const guest = await prisma.guest.create({
@@ -142,7 +160,9 @@ async function seedWedding(spec: WeddingSpec, organizerId: string) {
         firstName: g.first,
         lastName: g.last,
         displayName: `${g.first} ${g.last}`,
-        category: 'FAMILY',
+        phone: g.phone ?? null,
+        email: g.email ?? null,
+        categoryId: categoryId(g.category ?? 'Family'),
       },
     });
 
@@ -200,6 +220,7 @@ async function reset() {
   await prisma.invitationEvent.deleteMany();
   await prisma.invitation.deleteMany();
   await prisma.guest.deleteMany();
+  await prisma.guestCategory.deleteMany();
   await prisma.weddingEvent.deleteMany();
   await prisma.weddingSubscription.deleteMany();
   await prisma.auditLog.deleteMany();
@@ -243,9 +264,9 @@ async function main() {
       ownerName: 'Abebe Kebede',
       venue: 'Sheraton Addis',
       guests: [
-        { first: 'Selam', last: 'Tesfaye' },
-        { first: 'Dawit', last: 'Bekele', group: 3 },
-        { first: 'Marta', last: 'Girma' },
+        { first: 'Selam', last: 'Tesfaye', phone: '0911223344', email: 'selam@example.com' },
+        { first: 'Dawit', last: 'Bekele', group: 3, phone: '0922334455', category: 'Friends' },
+        { first: 'Marta', last: 'Girma', email: 'marta@example.com', category: 'Colleagues' },
       ],
     },
     organizer.id,
@@ -261,8 +282,8 @@ async function main() {
       ownerName: 'Dawit Alemu',
       venue: 'Hyatt Regency',
       guests: [
-        { first: 'Henok', last: 'Tadesse' },
-        { first: 'Meron', last: 'Haile', group: 2 },
+        { first: 'Henok', last: 'Tadesse', phone: '0933445566', email: 'henok@example.com' },
+        { first: 'Meron', last: 'Haile', group: 2, category: 'Friends' },
       ],
     },
     organizer.id,

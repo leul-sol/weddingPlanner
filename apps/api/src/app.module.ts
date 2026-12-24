@@ -6,6 +6,7 @@ import { PrismaModule } from './prisma/prisma.module';
 import { AuthModule } from './auth/auth.module';
 import { WeddingsModule } from './weddings/weddings.module';
 import { AdminModule } from './admin/admin.module';
+import { EventsModule } from './events/events.module';
 import { HealthController } from './health.controller';
 
 // Cross-cutting (Phase 5) — provided globally.
@@ -13,9 +14,10 @@ import { StorageModule } from './storage/storage.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { AuditModule } from './audit/audit.module';
 
+import { GuestsModule } from './guests/guests.module';
+
 // Feature stub modules (Phase 2–5). Routes are live; logic is stubbed with
 // notImplemented() + TODOs. See docs/BUILD-GUIDE.md.
-import { GuestsModule } from './guests/guests.module';
 import { InvitationsModule } from './invitations/invitations.module';
 import { RsvpModule } from './rsvp/rsvp.module';
 import { TemplatesModule } from './templates/templates.module';
@@ -46,8 +48,13 @@ import { ReportsModule } from './reports/reports.module';
     WeddingsModule,
     AdminModule,
 
-    // Phase 2–5 (stubbed, wired)
+    // Slice 1
+    EventsModule,
+
+    // Slice 2
     GuestsModule,
+
+    // Phase 2–5 (stubbed, wired)
     InvitationsModule,
     RsvpModule,
     TemplatesModule,

@@ -208,6 +208,10 @@ export class Client {
     return this.request('PATCH', urlPath, body);
   }
 
+  delete(urlPath: string): Promise<Res> {
+    return this.request('DELETE', urlPath);
+  }
+
   cookieHeader(): string {
     return [...this.cookies].map(([k, v]) => `${k}=${v}`).join('; ');
   }

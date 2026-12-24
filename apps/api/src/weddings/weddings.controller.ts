@@ -16,7 +16,8 @@ import {
   ChangeStatusDto,
 } from './dto/wedding.dto';
 import { SessionAuthGuard } from '../auth/session-auth.guard';
-import { WeddingAccessGuard } from '../auth/wedding-access.guard';
+import { WeddingAccessGuard, WeddingContext } from '../auth/wedding-access.guard';
+import { CurrentWedding } from '../auth/wedding-context.decorator';
 import { RequireWeddingPermission } from '../auth/require-wedding-permission.decorator';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { AuthUser } from '../auth/auth.types';
@@ -60,8 +61,14 @@ export class WeddingsController {
 
   @Get(':weddingId')
   @UseGuards(WeddingAccessGuard)
-  findOne(@Param('weddingId') weddingId: string) {
-    return this.weddings.findOne(weddingId);
+  async findOne(
+    @Param('weddingId') weddingId: string,
+    @CurrentWedding() ctx: WeddingContext,
+  ) {
+    const wedding = await this.weddings.findOne(weddingId);
+    // The caller's verified role and permissions, so the web app can hide
+    // actions the API would refuse. The API still enforces them.
+    return { ...wedding, access: { role: ctx.role, permissions: ctx.permissions } };
   }
 
   @Get(':weddingId/dashboard')

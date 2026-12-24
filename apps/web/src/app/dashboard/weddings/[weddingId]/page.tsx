@@ -1,6 +1,8 @@
 import { notFound } from 'next/navigation';
 import { serverGet } from '@/lib/server-api';
-import { WeddingDashboard } from '@/lib/api';
+import { WeddingPermission } from '@wedlink/shared';
+import { WeddingAccess, WeddingDashboard } from '@/lib/api';
+import { EventsSection } from '@/components/EventsSection';
 
 interface WeddingDetail {
   id: string;
@@ -10,6 +12,7 @@ interface WeddingDetail {
   date: string;
   venueName: string | null;
   status: string;
+  access: WeddingAccess;
 }
 
 export default async function WeddingDashboardPage({
@@ -72,6 +75,13 @@ export default async function WeddingDashboardPage({
           </p>
         </>
       )}
+
+      <EventsSection
+        weddingId={wedding.id}
+        canManage={wedding.access.permissions.includes(
+          WeddingPermission.EVENTS_MANAGE,
+        )}
+      />
     </div>
   );
 }

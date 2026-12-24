@@ -56,6 +56,7 @@ export const api = {
     request<T>(path, { method: 'POST', body: JSON.stringify(body ?? {}) }),
   patch: <T>(path: string, body?: unknown) =>
     request<T>(path, { method: 'PATCH', body: JSON.stringify(body ?? {}) }),
+  delete: <T = void>(path: string) => request<T>(path, { method: 'DELETE' }),
 };
 
 // ── Response types mirrored from the API ──
@@ -108,6 +109,26 @@ export interface WeddingDashboard {
   media: { approved: number; pending: number };
   checkedIn: number;
   revokedInvitations: number;
+}
+
+export interface WeddingEvent {
+  id: string;
+  weddingId: string;
+  name: string;
+  description: string | null;
+  startsAt: string;
+  endsAt: string | null;
+  venueName: string | null;
+  venueAddress: string | null;
+  openToAllGuests: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** The caller's verified role and permissions, returned by GET /weddings/:id. */
+export interface WeddingAccess {
+  role: string;
+  permissions: string[];
 }
 
 export interface PlatformStats {

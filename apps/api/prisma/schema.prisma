@@ -223,6 +223,7 @@ model Wedding {
   memberships WeddingMembership[]
   events      WeddingEvent[]
   guests      Guest[]
+  guestCategories GuestCategory[]
   invitations Invitation[]
   checkIns    CheckInRecord[]
   albums      Album[]
@@ -259,26 +260,50 @@ model WeddingEvent {
 
 // ─────────────────────────── Guests & invitations ───────────────────────────
 
+/// Guest categories are defined per wedding (Family, Friends, ...), so each
+/// couple can use their own list.
+model GuestCategory {
+  id        String   @id @default(cuid())
+  weddingId String
+  name      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  wedding Wedding @relation(fields: [weddingId], references: [id], onDelete: Cascade)
+  guests  Guest[]
+
+  @@unique([weddingId, name])
+  // Target of Guest's composite foreign key (see Guest.category).
+  @@unique([id, weddingId])
+  @@index([weddingId])
+}
+
 model Guest {
   id          String        @id @default(cuid())
   weddingId   String
   firstName   String
   lastName    String?
   displayName String?
+  /// Stored normalized: digits with an optional leading "+", no separators.
   phone       String?
+  /// Stored lowercased.
   email       String?
-  category    String        @default("OTHER")
+  categoryId  String?
   language    GuestLanguage @default(EN)
   notes       String?
   createdAt   DateTime      @default(now())
   updatedAt   DateTime      @updatedAt
 
-  wedding    Wedding     @relation(fields: [weddingId], references: [id], onDelete: Cascade)
+  wedding    Wedding        @relation(fields: [weddingId], references: [id], onDelete: Cascade)
+  // Composite key: the database itself refuses a category from another
+  // wedding. Deleting a category first clears it from guests (service code).
+  category   GuestCategory? @relation(fields: [categoryId, weddingId], references: [id, weddingId], onDelete: NoAction)
   invitation Invitation?
 
   @@index([weddingId])
   @@index([weddingId, phone])
   @@index([weddingId, email])
+  @@index([weddingId, categoryId])
 }
 
 model Invitation {

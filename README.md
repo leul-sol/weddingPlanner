@@ -176,6 +176,11 @@ Auth and must send an `Origin` header listed in `CORS_ORIGIN`.
 | GET  | `/weddings/:weddingId/dashboard` | Live dashboard counts | Member of wedding |
 | PATCH | `/weddings/:weddingId` | Update wedding | `WEDDING_EDIT` |
 | PATCH | `/weddings/:weddingId/status` | Change status | `WEDDING_EDIT` |
+| GET  | `/weddings/:weddingId/events` | List events (by start time) | Member of wedding |
+| GET  | `/weddings/:weddingId/events/:eventId` | Event details | Member of wedding |
+| POST | `/weddings/:weddingId/events` | Create event (end must be after start) | `EVENTS_MANAGE` |
+| PATCH | `/weddings/:weddingId/events/:eventId` | Update event | `EVENTS_MANAGE` |
+| DELETE | `/weddings/:weddingId/events/:eventId` | Delete event (409 once it has check-ins) | `EVENTS_MANAGE` |
 | GET  | `/admin/stats` | Platform-wide statistics | `SUPER_ADMIN` |
 
 All dashboard and stats figures are computed from real database records.
