@@ -46,9 +46,12 @@ export class CreateGuestDto {
   @IsOptional() @IsString() @MaxLength(GUEST_FIELD_MAX.notes) notes?: string;
 }
 
+/** Allows a field to be omitted, but not sent as null (it cannot be cleared). */
+const OmittableNotNull = () => ValidateIf((_o, v) => v !== undefined);
+
 /** Every field optional. Send null (or "") for optional fields to clear them. */
 export class UpdateGuestDto {
-  @IsOptional()
+  @OmittableNotNull()
   @IsString()
   @IsNotEmpty()
   @MaxLength(GUEST_FIELD_MAX.firstName)
@@ -59,7 +62,7 @@ export class UpdateGuestDto {
   @NullableOptional() @IsString() @MaxLength(GUEST_FIELD_MAX.phone) phone?: string | null;
   @NullableOptional() @IsString() @MaxLength(GUEST_FIELD_MAX.email) email?: string | null;
   @NullableOptional() @IsString() categoryId?: string | null;
-  @IsOptional() @IsEnum(GuestLanguage) language?: GuestLanguage;
+  @OmittableNotNull() @IsEnum(GuestLanguage) language?: GuestLanguage;
   @NullableOptional() @IsString() @MaxLength(GUEST_FIELD_MAX.notes) notes?: string | null;
 }
 
@@ -114,16 +117,20 @@ export class PreviewImportDto {
   @ArrayMaxSize(GUEST_IMPORT_LIMITS.maxRows)
   @IsInt({ each: true })
   lines?: number[];
-}
 
-export class ConfirmImportDto extends PreviewImportDto {
-  /** Row indexes (into `rows`) the user chose to leave out. */
+  /**
+   * Row indexes (into `rows`) the user chose to leave out. Excluded rows are
+   * not created and do not count as the "first" row when duplicates within
+   * the file are detected, so preview and confirm agree.
+   */
   @IsOptional()
   @IsArray()
   @ArrayMaxSize(GUEST_IMPORT_LIMITS.maxRows)
   @IsInt({ each: true })
   exclude?: number[];
+}
 
+export class ConfirmImportDto extends PreviewImportDto {
   /** Original file name, recorded in the audit log only. */
   @IsOptional() @IsString() @MaxLength(255) fileName?: string;
 }

@@ -103,11 +103,11 @@ Multi-wedding isolation
 6. Reports only include authorized records 🔲
 
 Invitations
-7. Each active invitation has a unique secure token 🔲
+7. Each active invitation has a unique secure token ✅ (slice 3: 256-bit random, unique index, regenerate replaces it)
 8. Revoked invitations cannot be checked in 🔲
-9. Guests reach the correct personalized invitation 🔲
-10. Updating wedding details updates the published invitation 🔲
-11. Invitation allowances enforced by the backend 🔲
+9. Guests reach the correct personalized invitation ✅ (slice 4: `/i/<token>`, published only, safe fields only)
+10. Updating wedding details updates the published invitation ✅ (slice 4: the page always reads live data)
+11. Invitation allowances enforced by the backend ✅ for configuration (slice 3) and RSVP (slice 4, row-locked); check-in enforcement 🔲
 
 QR verification
 12–17. Valid check-in, invalid/revoked rejection, no duplicate, group support,

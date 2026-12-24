@@ -57,7 +57,9 @@ export default async function DashboardHome() {
                 </span>
               </div>
               <p className="mt-1 text-sm text-ink/60">
+                {/* A calendar date stored as UTC midnight: format in UTC so it never shifts a day. */}
                 {new Date(w.date).toLocaleDateString(undefined, {
+                  timeZone: 'UTC',
                   year: 'numeric',
                   month: 'long',
                   day: 'numeric',

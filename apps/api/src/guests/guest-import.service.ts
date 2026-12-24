@@ -58,6 +58,8 @@ export interface RowResult {
   index: number;
   line: number;
   status: RowStatus;
+  /** The user left this row out; it is never created. */
+  excluded: boolean;
   errors: string[];
   guest: ImportGuest;
   duplicateOf?:
@@ -67,8 +69,9 @@ export interface RowResult {
 
 export interface Evaluation {
   rows: RowResult[];
-  summary: { total: number; valid: number; invalid: number; duplicates: number };
-  /** Category names in valid rows that this wedding does not have yet. */
+  /** valid/invalid/duplicates count only rows that are not excluded. */
+  summary: { total: number; valid: number; invalid: number; duplicates: number; excluded: number };
+  /** Category names in valid, non-excluded rows that this wedding does not have yet. */
   newCategories: string[];
 }
 
@@ -120,24 +123,14 @@ export class GuestImportService {
 
   /** Step 3: re-validate under the wedding's guest lock and create. */
   async confirm(weddingId: string, actor: AuthUser, dto: ConfirmImportDto) {
-    const exclude = new Set(dto.exclude ?? []);
-    for (const i of exclude) {
-      if (i < 0 || i >= dto.rows.length) {
-        throw new BadRequestException(`Excluded row ${i} does not exist.`);
-      }
-    }
-
     const result = await this.prisma.$transaction(
       async (tx) => {
         await lockWeddingGuests(tx, weddingId);
         const ev = await evaluate(tx, weddingId, dto);
-        const chosen = ev.rows.filter((r) => r.status === 'valid' && !exclude.has(r.index));
+        const chosen = ev.rows.filter((r) => r.status === 'valid' && !r.excluded);
 
-        // Create categories the chosen rows need, then map names to ids.
-        const wanted = new Set(
-          chosen.map((r) => r.guest.category?.toLowerCase()).filter(Boolean) as string[],
-        );
-        const toCreate = ev.newCategories.filter((n) => wanted.has(n.toLowerCase()));
+        // Create the categories the chosen rows need, then map names to ids.
+        const toCreate = ev.newCategories;
         if (toCreate.length) {
           await tx.guestCategory.createMany({
             data: toCreate.map((name) => ({ weddingId, name })),
@@ -168,14 +161,14 @@ export class GuestImportService {
 
         return {
           created: count,
-          excluded: ev.rows.filter((r) => exclude.has(r.index)).length,
-          invalid: ev.rows.filter((r) => r.status === 'invalid' && !exclude.has(r.index)).length,
-          duplicates: ev.rows.filter((r) => r.status === 'duplicate' && !exclude.has(r.index)).length,
-          total: ev.rows.length,
+          excluded: ev.summary.excluded,
+          invalid: ev.summary.invalid,
+          duplicates: ev.summary.duplicates,
+          total: ev.summary.total,
           categoriesCreated: toCreate,
           // Rows that were offered but not created, with the reason.
           skipped: ev.rows
-            .filter((r) => r.status !== 'valid' && !exclude.has(r.index))
+            .filter((r) => r.status !== 'valid' && !r.excluded)
             .map((r) => ({ line: r.line, status: r.status, errors: r.errors })),
         };
       },
@@ -237,6 +230,12 @@ async function evaluate(
   }
   if (dto.lines && dto.lines.length !== rows.length) {
     throw new BadRequestException('lines must have one entry per row.');
+  }
+  const exclude = new Set(dto.exclude ?? []);
+  for (const i of exclude) {
+    if (i < 0 || i >= rows.length) {
+      throw new BadRequestException(`Excluded row ${i} does not exist.`);
+    }
   }
   rows.forEach((r, i) => {
     if (r.length !== columns.length || r.some((c) => typeof c !== 'string' || c.length > 2000)) {
@@ -307,6 +306,7 @@ async function evaluate(
       index,
       line: dto.lines?.[index] ?? index + 2,
       status: errors.length ? 'invalid' : 'valid',
+      excluded: exclude.has(index),
       errors,
       guest: {
         firstName,
@@ -344,6 +344,9 @@ async function evaluate(
       );
       continue;
     }
+    // An excluded row is not imported, so it cannot make a later row of the
+    // file a duplicate, and is not checked against earlier rows either.
+    if (r.excluded) continue;
     const field =
       phone !== null && seenPhone.has(phone)
         ? 'phone'
@@ -366,20 +369,22 @@ async function evaluate(
   const newCategories = [
     ...new Map(
       results
-        .filter((r) => r.status === 'valid' && r.guest.category)
+        .filter((r) => r.status === 'valid' && !r.excluded && r.guest.category)
         .map((r) => r.guest.category as string)
         .filter((name) => !categoryByKey.has(name.toLowerCase()))
         .map((name) => [name.toLowerCase(), name] as const),
     ).values(),
   ];
 
+  const offered = results.filter((r) => !r.excluded);
   return {
     rows: results,
     summary: {
       total: results.length,
-      valid: results.filter((r) => r.status === 'valid').length,
-      invalid: results.filter((r) => r.status === 'invalid').length,
-      duplicates: results.filter((r) => r.status === 'duplicate').length,
+      valid: offered.filter((r) => r.status === 'valid').length,
+      invalid: offered.filter((r) => r.status === 'invalid').length,
+      duplicates: offered.filter((r) => r.status === 'duplicate').length,
+      excluded: results.length - offered.length,
     },
     newCategories,
   };

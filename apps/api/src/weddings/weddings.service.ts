@@ -1,10 +1,12 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import {
   PlatformRole,
   WeddingRole,
   WeddingStatus,
   DEFAULT_ROLE_PERMISSIONS,
   DEFAULT_GUEST_CATEGORIES,
+  DEFAULT_TIME_ZONE,
+  parseInstant,
 } from '@wedlink/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuthUser } from '../auth/auth.types';
@@ -20,6 +22,8 @@ export class WeddingsService {
 
   /** Create a wedding and make the creator its OWNER (full permissions). */
   async create(user: AuthUser, dto: CreateWeddingDto) {
+    const timeZone = dto.timeZone ?? DEFAULT_TIME_ZONE;
+    const rsvpDeadline = dto.rsvpDeadline ? deadline(dto.rsvpDeadline, timeZone) : null;
     return this.prisma.$transaction(async (tx) => {
       const wedding = await tx.wedding.create({
         data: {
@@ -30,7 +34,7 @@ export class WeddingsService {
           date: new Date(dto.date),
           startTime: dto.startTime,
           endTime: dto.endTime,
-          timeZone: dto.timeZone ?? 'Africa/Addis_Ababa',
+          timeZone,
           venueName: dto.venueName,
           venueAddress: dto.venueAddress,
           mapUrl: dto.mapUrl,
@@ -38,7 +42,7 @@ export class WeddingsService {
           theme: dto.theme ?? 'LUXURY_GOLD',
           defaultLanguage: dto.defaultLanguage ?? 'EN',
           albumPrivacy: dto.albumPrivacy ?? 'PRIVATE',
-          rsvpDeadline: dto.rsvpDeadline ? new Date(dto.rsvpDeadline) : null,
+          rsvpDeadline,
           status: WeddingStatus.DRAFT,
           ownerId: user.id,
         },
@@ -177,7 +181,17 @@ export class WeddingsService {
   async update(weddingId: string, actor: AuthUser, dto: UpdateWeddingDto) {
     const data: Record<string, unknown> = { ...dto };
     if (dto.date) data.date = new Date(dto.date);
-    if (dto.rsvpDeadline) data.rsvpDeadline = new Date(dto.rsvpDeadline);
+    if (dto.rsvpDeadline) {
+      const timeZone =
+        dto.timeZone ??
+        (
+          await this.prisma.wedding.findUniqueOrThrow({
+            where: { id: weddingId },
+            select: { timeZone: true },
+          })
+        ).timeZone;
+      data.rsvpDeadline = deadline(dto.rsvpDeadline, timeZone);
+    }
 
     const updated = await this.prisma.wedding.update({
       where: { id: weddingId },
@@ -225,7 +239,6 @@ export class WeddingsService {
       invitesSent,
       rsvpConfirmed,
       rsvpDeclined,
-      rsvpPending,
       events,
       albums,
       approvedMedia,
@@ -238,14 +251,13 @@ export class WeddingsService {
       this.prisma.invitation.count({
         where: { weddingId, status: 'PUBLISHED' },
       }),
+      // RSVP figures cover published invitations only (the ones guests can
+      // open), the same rule as GET /weddings/:id/rsvp/summary.
       this.prisma.rSVPResponse.count({
-        where: { invitation: { weddingId }, status: 'CONFIRMED' },
+        where: { invitation: { weddingId, status: 'PUBLISHED' }, status: 'CONFIRMED' },
       }),
       this.prisma.rSVPResponse.count({
-        where: { invitation: { weddingId }, status: 'DECLINED' },
-      }),
-      this.prisma.rSVPResponse.count({
-        where: { invitation: { weddingId }, status: 'PENDING' },
+        where: { invitation: { weddingId, status: 'PUBLISHED' }, status: 'DECLINED' },
       }),
       this.prisma.weddingEvent.count({ where: { weddingId } }),
       this.prisma.album.count({ where: { weddingId, published: true } }),
@@ -268,7 +280,8 @@ export class WeddingsService {
       rsvp: {
         confirmed: rsvpConfirmed,
         declined: rsvpDeclined,
-        pending: rsvpPending,
+        // Published invitations without an answer yet (no row, or PENDING).
+        pending: invitesSent - rsvpConfirmed - rsvpDeclined,
       },
       events,
       publishedAlbums: albums,
@@ -277,4 +290,11 @@ export class WeddingsService {
       revokedInvitations: revokedInvites,
     };
   }
+}
+
+/** RSVP deadline from a client: offset-less values are read in the wedding's zone. */
+function deadline(value: string, timeZone: string): Date {
+  const d = parseInstant(value, timeZone);
+  if (!d) throw new BadRequestException('The RSVP deadline is not a valid date and time.');
+  return d;
 }

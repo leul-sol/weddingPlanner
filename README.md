@@ -181,9 +181,26 @@ Auth and must send an `Origin` header listed in `CORS_ORIGIN`.
 | POST | `/weddings/:weddingId/events` | Create event (end must be after start) | `EVENTS_MANAGE` |
 | PATCH | `/weddings/:weddingId/events/:eventId` | Update event | `EVENTS_MANAGE` |
 | DELETE | `/weddings/:weddingId/events/:eventId` | Delete event (409 once it has check-ins) | `EVENTS_MANAGE` |
+| GET  | `/weddings/:weddingId/invitations` | Guests with their invitation; `status` (NONE/DRAFT/PUBLISHED/REVOKED), `search`, paging, counts | `INVITES_MANAGE` |
+| POST | `/weddings/:weddingId/invitations` | Create a DRAFT invitation for a guest (one per guest) | `INVITES_MANAGE` |
+| POST | `/weddings/:weddingId/invitations/bulk` | Create drafts for selected guests; already-invited guests are skipped | `INVITES_MANAGE` |
+| GET/PATCH | `/weddings/:weddingId/invitations/:id` | Read / edit type, allowance, names, events (revoked: 409) | `INVITES_MANAGE` |
+| POST | `/weddings/:weddingId/invitations/:id/publish` · `/unpublish` | DRAFT ⇄ PUBLISHED (revoked: 409) | `INVITES_MANAGE` |
+| POST | `/weddings/:weddingId/invitations/:id/revoke` · `/regenerate-token` | Revoke for good / replace the link token | `INVITES_REVOKE` |
+| POST | `/weddings/:weddingId/invitations/:id/share` | Record a share (`LINK`/`WHATSAPP`/`TELEGRAM`); never marked delivered | `INVITES_SEND` |
+| GET  | `/weddings/:weddingId/invitations/:id/qr.png` · `qr.svg` | QR of `<PUBLIC_WEB_URL>/i/<token>`, generated per request; `size`, `download=1` | `INVITES_MANAGE` |
+| GET  | `/weddings/:weddingId/rsvp/summary` | RSVP counts (invitations and people) for published invitations, deadline state | `RSVP_VIEW` |
+| GET  | `/public/invitations/:token` | Guest invitation page data: safe fields only, published invitations only; same 404 for every invalid link | Token only |
+| POST | `/public/rsvp/:token` | Guest RSVP `{status: CONFIRMED\|DECLINED, confirmedCount, dietaryNotes?, accessibility?}`; count ≤ allowance; 409 after the deadline or once the wedding is COMPLETED | Token only |
 | GET  | `/admin/stats` | Platform-wide statistics | `SUPER_ADMIN` |
 
 All dashboard and stats figures are computed from real database records.
+
+**Times.** Event times and the RSVP deadline are stored as instants. A value
+sent without `Z` or an offset (`2027-01-15T16:00`) is read in the wedding's
+`timeZone` (IANA name, validated), and the web app shows every event time in
+that zone, never the browser's. `Wedding.date` is a calendar date (UTC
+midnight) and is always formatted in UTC.
 
 ### Stub endpoints (Phase 2–5, return `501` until implemented)
 
@@ -192,8 +209,6 @@ These routes exist, are guarded, and are reachable — their logic is a TODO.
 | Area | Example routes |
 |------|----------------|
 | Guests | `/weddings/:id/guests` (CRUD), `/guests/import`, `/guests/export` |
-| Invitations | `/weddings/:id/invitations` (+ `publish`/`revoke`/`regenerate-token`), public `/public/invitations/:token` |
-| RSVP | `/weddings/:id/rsvp/summary`, public `/public/rsvp/:token` |
 | Templates | `/templates`, `/weddings/:id/templates/:tid/customize` |
 | Check-in | `/weddings/:id/events/:eid/checkin/{verify,admit,search,report}` |
 | Albums/Media | `/weddings/:id/albums` (+ media moderation), public `/public/albums/:token` |
@@ -247,8 +262,11 @@ logic TODO). Full detail in `docs/BUILD-GUIDE.md`.
 Stub endpoints return `501`. The following are explicitly **not** functional
 yet and must not be presented as working:
 
-- QR code generation and scanning (camera UI not built).
-- Guest-facing invitation pages and RSVP flow.
+- QR scanning (camera UI not built). QR *generation* works (slice 3).
+- The guest invitation page (`/i/<token>`) is English only; Amharic and
+  templates come with the invitation designer (slice 8). Organizers can set
+  the RSVP deadline through the API (`PATCH /weddings/:id`) but not yet in the
+  web app.
 - Album/media upload and object storage — `storage` ships a **mock** that
   returns fake `mock://` URLs and stores no bytes.
 - Email/SMS/WhatsApp delivery — `notifications` runs in **mock mode** when

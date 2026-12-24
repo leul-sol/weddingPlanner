@@ -19,7 +19,11 @@ export class CreateEventDto {
   @MaxLength(2000)
   description?: string;
 
-  /** ISO 8601 date-time, e.g. 2027-01-15T16:00:00.000Z */
+  /**
+   * ISO 8601 date-time. With "Z" or an offset it is an exact instant
+   * (2027-01-15T13:00:00.000Z); without one it is wall-clock time in the
+   * wedding's time zone (2027-01-15T16:00).
+   */
   @IsDateString()
   startsAt!: string;
 

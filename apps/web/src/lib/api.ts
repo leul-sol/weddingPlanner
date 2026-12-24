@@ -125,6 +125,133 @@ export interface WeddingEvent {
   updatedAt: string;
 }
 
+export type InvitationStatus = 'DRAFT' | 'PUBLISHED' | 'REVOKED';
+export type InvitationType = 'INDIVIDUAL' | 'GROUP';
+
+export interface GuestSummary {
+  id: string;
+  firstName: string;
+  lastName: string | null;
+  displayName: string | null;
+  phone: string | null;
+  email: string | null;
+  category: { id: string; name: string } | null;
+}
+
+/** An invitation as the API returns it. The raw token is never included. */
+export interface Invitation {
+  id: string;
+  weddingId: string;
+  guestId: string;
+  type: InvitationType;
+  displayName: string;
+  maxAttendees: number;
+  mainGuestMustAttend: boolean;
+  allowDoorAddons: boolean;
+  status: InvitationStatus;
+  personalMessage: string | null;
+  publishedAt: string | null;
+  revokedAt: string | null;
+  lastSharedAt: string | null;
+  shareCount: number;
+  createdAt: string;
+  updatedAt: string;
+  eventIds: string[];
+  attendeeNames: string[];
+  /** <web origin>/i/<token>; null once revoked. */
+  publicUrl: string | null;
+  /** Share links; only while published. */
+  share: { link: string; whatsapp: string; telegram: string } | null;
+  /** The guest's RSVP; null until they answer (or a PENDING placeholder). */
+  rsvp: RsvpAnswerView | null;
+}
+
+export type RsvpStatus = 'PENDING' | 'CONFIRMED' | 'DECLINED' | 'CANCELLED';
+export type RsvpClosedReason = 'DEADLINE_PASSED' | 'WEDDING_ENDED';
+
+export interface RsvpAnswerView {
+  status: RsvpStatus;
+  confirmedCount: number;
+  dietaryNotes: string | null;
+  accessibility: string | null;
+  respondedAt: string | null;
+}
+
+/** GET /public/invitations/:token and POST /public/rsvp/:token (no auth, token only). */
+export interface PublicInvitation {
+  invitation: {
+    displayName: string;
+    type: InvitationType;
+    maxAttendees: number;
+    personalMessage: string | null;
+    attendeeNames: string[];
+    language: 'EN' | 'AM';
+  };
+  wedding: {
+    title: string;
+    groomName: string;
+    brideName: string;
+    description: string | null;
+    /** Calendar date, stored as UTC midnight. */
+    date: string;
+    startTime: string | null;
+    endTime: string | null;
+    /** IANA zone every event time is shown in. */
+    timeZone: string;
+    venueName: string | null;
+    venueAddress: string | null;
+    mapUrl: string | null;
+    contactInfo: string | null;
+    theme: string;
+    defaultLanguage: 'EN' | 'AM';
+  };
+  events: {
+    name: string;
+    description: string | null;
+    startsAt: string;
+    endsAt: string | null;
+    venueName: string | null;
+    venueAddress: string | null;
+  }[];
+  rsvp: RsvpAnswerView | null;
+  rsvpWindow: {
+    open: boolean;
+    closedReason: RsvpClosedReason | null;
+    deadline: string | null;
+    required: boolean;
+  };
+}
+
+/** GET /weddings/:id/rsvp/summary (RSVP_VIEW). Published invitations only. */
+export interface RsvpSummary {
+  invitations: { published: number; confirmed: number; declined: number; pending: number };
+  people: { invited: number; confirmed: number };
+  window: {
+    open: boolean;
+    closedReason: RsvpClosedReason | null;
+    deadline: string | null;
+    required: boolean;
+    timeZone: string;
+  };
+}
+
+export interface InvitationListRow {
+  guest: GuestSummary;
+  invitation: Invitation | null;
+}
+
+export interface InvitationList {
+  data: InvitationListRow[];
+  pagination: { page: number; pageSize: number; total: number; pages: number };
+  counts: {
+    guests: number;
+    notInvited: number;
+    draft: number;
+    published: number;
+    revoked: number;
+  };
+}
+
 /** The caller's verified role and permissions, returned by GET /weddings/:id. */
 export interface WeddingAccess {
   role: string;

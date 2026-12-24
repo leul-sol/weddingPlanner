@@ -4,6 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { parseInstant } from '@wedlink/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { AuthUser } from '../auth/auth.types';
@@ -14,6 +15,10 @@ import { CreateEventDto, UpdateEventDto } from './dto/event.dto';
  * weddingId that WeddingAccessGuard verified; an eventId from the URL is only
  * ever looked up together with that weddingId, so an event belonging to
  * another wedding is reported as "not found".
+ *
+ * Times: stored as instants. A time sent without "Z" or an offset
+ * ("2027-01-15T16:00") is wall-clock time in the wedding's time zone, never
+ * the server's.
  *
  * TODO(slice 6, wedding team): assign entrance staff to specific events so
  * check-in can be limited to the events a staff member is assigned to.
@@ -41,8 +46,9 @@ export class EventsService {
   }
 
   async create(weddingId: string, actor: AuthUser, dto: CreateEventDto) {
-    const startsAt = new Date(dto.startsAt);
-    const endsAt = dto.endsAt ? new Date(dto.endsAt) : null;
+    const tz = await this.timeZoneOf(weddingId);
+    const startsAt = toInstant(dto.startsAt, tz, 'start');
+    const endsAt = dto.endsAt ? toInstant(dto.endsAt, tz, 'end') : null;
     assertEndAfterStart(startsAt, endsAt);
 
     const event = await this.prisma.weddingEvent.create({
@@ -74,14 +80,15 @@ export class EventsService {
     dto: UpdateEventDto,
   ) {
     const existing = await this.findOne(weddingId, eventId);
+    const tz = await this.timeZoneOf(weddingId);
 
-    const startsAt = dto.startsAt ? new Date(dto.startsAt) : existing.startsAt;
+    const startsAt = dto.startsAt ? toInstant(dto.startsAt, tz, 'start') : existing.startsAt;
     const endsAt =
       dto.endsAt === undefined
         ? existing.endsAt
         : dto.endsAt === null
           ? null
-          : new Date(dto.endsAt);
+          : toInstant(dto.endsAt, tz, 'end');
     assertEndAfterStart(startsAt, endsAt);
 
     const data: Record<string, unknown> = { startsAt, endsAt };
@@ -138,6 +145,20 @@ export class EventsService {
       metadata: { name: event.name },
     });
   }
+
+  private async timeZoneOf(weddingId: string): Promise<string> {
+    const w = await this.prisma.wedding.findUniqueOrThrow({
+      where: { id: weddingId },
+      select: { timeZone: true },
+    });
+    return w.timeZone;
+  }
+}
+
+function toInstant(value: string, tz: string, which: 'start' | 'end'): Date {
+  const d = parseInstant(value, tz);
+  if (!d) throw new BadRequestException(`The ${which} time is not a valid date and time.`);
+  return d;
 }
 
 function assertEndAfterStart(startsAt: Date, endsAt: Date | null) {

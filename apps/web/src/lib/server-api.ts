@@ -24,3 +24,16 @@ export async function serverGet<T>(path: string): Promise<T | null> {
   }
   return res.json() as Promise<T>;
 }
+
+/**
+ * Server-side fetch of a public (token-based) endpoint. Sends no cookies, so
+ * a signed-in organizer sees exactly what a guest sees. Null on 404.
+ */
+export async function publicGet<T>(path: string): Promise<T | null> {
+  const res = await fetch(`${API_BASE}/api${path}`, { cache: 'no-store' });
+  if (res.status === 404) return null;
+  if (!res.ok) {
+    throw new Error(`API ${path} failed: ${res.status}`);
+  }
+  return res.json() as Promise<T>;
+}

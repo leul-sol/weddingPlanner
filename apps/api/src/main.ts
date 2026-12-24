@@ -1,7 +1,7 @@
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import type { Request, Response } from 'express';
+import { json, type Request, type Response } from 'express';
 import { toNodeHandler } from 'better-auth/node';
 import { AppModule } from './app.module';
 import { BETTER_AUTH } from './auth/auth.constants';
@@ -42,6 +42,11 @@ async function bootstrap() {
       return authHandler(req, res);
     });
 
+  // Guest import preview/confirm send back the parsed rows of a file of up to
+  // GUEST_IMPORT_LIMITS.maxFileBytes (2 MB). As JSON that can exceed 1 MB, so
+  // these two routes get a larger limit. Registered first: once a body is
+  // parsed, the general parser below skips it.
+  app.use('/api/weddings/:weddingId/guests/import', json({ limit: '6mb' }));
   app.useBodyParser('json', { limit: '1mb' });
   app.useBodyParser('urlencoded', { extended: true, limit: '1mb' });
 

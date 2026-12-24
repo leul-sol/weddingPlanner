@@ -1,5 +1,9 @@
+import { promisify } from 'node:util';
+import { inflateRaw } from 'node:zlib';
 import { BadRequestException } from '@nestjs/common';
 import ExcelJS from 'exceljs';
+
+const inflateRawAsync = promisify(inflateRaw);
 import { GUEST_FIELD_MAX, GUEST_IMPORT_LIMITS } from '@wedlink/shared';
 
 /**
@@ -149,10 +153,15 @@ export function parseCsv(text: string): RawRow[] {
 // ─────────────────────────── XLSX ───────────────────────────
 
 /**
- * Sum the uncompressed sizes in the zip's central directory, so a small file
- * that would expand to gigabytes is refused before it is unpacked.
+ * Refuse a workbook that would expand to more than MAX_XLSX_UNCOMPRESSED.
+ *
+ * The sizes in a zip's headers are written by whoever made the file and can
+ * understate the real size, and the zip reader inside exceljs inflates an
+ * entry fully before it compares sizes. So each entry is inflated here first,
+ * with zlib's maxOutputLength set to the remaining budget: a lying entry
+ * stops at the cap instead of filling memory.
  */
-function assertSafeZip(buf: Buffer): void {
+async function assertSafeZip(buf: Buffer): Promise<void> {
   const minEocd = 22;
   let eocd = -1;
   for (let i = buf.length - minEocd; i >= Math.max(0, buf.length - minEocd - 65535); i--) {
@@ -168,25 +177,54 @@ function assertSafeZip(buf: Buffer): void {
   if (entries > MAX_XLSX_ENTRIES || p >= buf.length) {
     throw new BadRequestException('This workbook is too large or damaged.');
   }
+  const damaged = () => new BadRequestException('This file is not a valid .xlsx workbook.');
+  const tooLarge = () => new BadRequestException('This workbook is too large once unpacked.');
+
   let total = 0;
   for (let n = 0; n < entries; n++) {
-    if (p + 46 > buf.length || buf.readUInt32LE(p) !== 0x02014b50) {
-      throw new BadRequestException('This file is not a valid .xlsx workbook.');
-    }
-    const size = buf.readUInt32LE(p + 24);
-    if (size === 0xffffffff) {
+    if (p + 46 > buf.length || buf.readUInt32LE(p) !== 0x02014b50) throw damaged();
+    const method = buf.readUInt16LE(p + 10);
+    const compressed = buf.readUInt32LE(p + 20);
+    const declared = buf.readUInt32LE(p + 24);
+    const localOffset = buf.readUInt32LE(p + 42);
+    if (declared === 0xffffffff || compressed === 0xffffffff) {
       throw new BadRequestException('This workbook is too large.');
     }
-    total += size;
-    if (total > MAX_XLSX_UNCOMPRESSED) {
-      throw new BadRequestException('This workbook is too large once unpacked.');
+    if (total + declared > MAX_XLSX_UNCOMPRESSED) throw tooLarge();
+
+    // Local header: name and extra field lengths can differ from the central one.
+    if (localOffset + 30 > buf.length || buf.readUInt32LE(localOffset) !== 0x04034b50) {
+      throw damaged();
     }
+    const start =
+      localOffset + 30 + buf.readUInt16LE(localOffset + 26) + buf.readUInt16LE(localOffset + 28);
+    if (start + compressed > buf.length) throw damaged();
+    const data = buf.subarray(start, start + compressed);
+
+    let actual: number;
+    if (method === 0) {
+      actual = data.length; // stored
+    } else if (method === 8) {
+      try {
+        actual = (await inflateRawAsync(data, { maxOutputLength: MAX_XLSX_UNCOMPRESSED - total + 1 }))
+          .length;
+      } catch (err) {
+        if (err instanceof RangeError || (err as { code?: string }).code === 'ERR_BUFFER_TOO_LARGE') {
+          throw tooLarge();
+        }
+        throw damaged();
+      }
+    } else {
+      throw new BadRequestException('This workbook uses an unsupported compression method.');
+    }
+    total += actual;
+    if (total > MAX_XLSX_UNCOMPRESSED) throw tooLarge();
     p += 46 + buf.readUInt16LE(p + 28) + buf.readUInt16LE(p + 30) + buf.readUInt16LE(p + 32);
   }
 }
 
 async function readXlsx(buf: Buffer): Promise<RawRow[]> {
-  assertSafeZip(buf);
+  await assertSafeZip(buf);
   const wb = new ExcelJS.Workbook();
   try {
     // exceljs's types predate Node's generic Buffer; the runtime accepts it.
@@ -286,9 +324,14 @@ function defuse(value: string): string {
   return value;
 }
 
+/**
+ * Quote when needed. ";" and tab are quoted too: Excel in regions whose list
+ * separator is ";" splits unquoted fields there, which would turn the text
+ * after it into a new cell that defuse() never saw (e.g. "a;=1+1").
+ */
 function csvField(value: string): string {
   const v = defuse(value);
-  return /[",\r\n]|^\s|\s$/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
+  return /[",;\t\r\n]|^\s|\s$/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
 }
 
 /** UTF-8 with BOM so Excel shows Amharic correctly. */

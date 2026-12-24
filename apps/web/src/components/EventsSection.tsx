@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { formatEventRange, toWallTime, zoneLabel } from '@wedlink/shared';
 import { api, ApiError, WeddingEvent } from '@/lib/api';
 
 type LoadState =
@@ -12,12 +13,18 @@ type LoadState =
 /**
  * Events section of the wedding dashboard: list, create, edit, delete.
  * `canManage` only hides buttons; the API enforces EVENTS_MANAGE itself.
+ *
+ * Times are entered and shown in the wedding's time zone, not the
+ * browser's: the form sends wall-clock time without an offset and the API
+ * reads it in that zone.
  */
 export function EventsSection({
   weddingId,
+  timeZone,
   canManage,
 }: {
   weddingId: string;
+  timeZone: string;
   canManage: boolean;
 }) {
   const router = useRouter();
@@ -105,7 +112,10 @@ export function EventsSection({
                     {ev.openToAllGuests ? 'Open to all guests' : 'Invited guests only'}
                   </span>
                 </div>
-                <p className="mt-1 text-sm text-ink/70">{formatRange(ev.startsAt, ev.endsAt)}</p>
+                <p className="mt-1 text-sm text-ink/70">
+                  {formatEventRange(ev.startsAt, ev.endsAt, timeZone)}{' '}
+                  <span className="text-ink/50">({zoneLabel(ev.startsAt, timeZone)})</span>
+                </p>
                 {(ev.venueName || ev.venueAddress) && (
                   <p className="mt-1 text-sm text-ink/60">
                     {[ev.venueName, ev.venueAddress].filter(Boolean).join(' · ')}
@@ -136,6 +146,7 @@ export function EventsSection({
       {editing && (
         <EventForm
           weddingId={weddingId}
+          timeZone={timeZone}
           event={editing === 'new' ? null : editing}
           onClose={() => setEditing(null)}
           onSaved={afterChange}
@@ -157,17 +168,19 @@ export function EventsSection({
 function EventForm({
   weddingId,
   event,
+  timeZone,
   onClose,
   onSaved,
 }: {
   weddingId: string;
+  timeZone: string;
   event: WeddingEvent | null;
   onClose: () => void;
   onSaved: () => void;
 }) {
   const [name, setName] = useState(event?.name ?? '');
-  const [startsAt, setStartsAt] = useState(toLocalInput(event?.startsAt));
-  const [endsAt, setEndsAt] = useState(toLocalInput(event?.endsAt));
+  const [startsAt, setStartsAt] = useState(event ? toWallTime(event.startsAt, timeZone) : '');
+  const [endsAt, setEndsAt] = useState(event?.endsAt ? toWallTime(event.endsAt, timeZone) : '');
   const [venueName, setVenueName] = useState(event?.venueName ?? '');
   const [venueAddress, setVenueAddress] = useState(event?.venueAddress ?? '');
   const [description, setDescription] = useState(event?.description ?? '');
@@ -178,14 +191,17 @@ function EventForm({
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
-    if (endsAt && new Date(endsAt) <= new Date(startsAt)) {
+    // Same "YYYY-MM-DDTHH:mm" format in the same zone, so string order is time order
+    // (the API re-checks with real instants, which also covers DST changes).
+    if (endsAt && endsAt <= startsAt) {
       setError('End time must be after the start time.');
       return;
     }
+    // Wall-clock time without an offset: the API reads it in the wedding's zone.
     const body = {
       name,
-      startsAt: new Date(startsAt).toISOString(),
-      endsAt: endsAt ? new Date(endsAt).toISOString() : null,
+      startsAt,
+      endsAt: endsAt || null,
       venueName: venueName || null,
       venueAddress: venueAddress || null,
       description: description || null,
@@ -251,6 +267,10 @@ function EventForm({
               onChange={(e) => setEndsAt(e.target.value)}
             />
           </div>
+          <p className="-mt-2 text-xs text-ink/50 sm:col-span-2">
+            Times are in the wedding&apos;s time zone: {timeZone.replace(/_/g, ' ')} (
+            {zoneLabel(new Date(), timeZone)}).
+          </p>
         </div>
         <div>
           <label className="label" htmlFor="ev-venue">Venue</label>
@@ -389,29 +409,3 @@ function Modal({ children, onClose }: { children: React.ReactNode; onClose: () =
   );
 }
 
-/** ISO string -> value for <input type="datetime-local"> in the browser's time zone. */
-function toLocalInput(iso: string | null | undefined): string {
-  if (!iso) return '';
-  const d = new Date(iso);
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(
-    d.getHours(),
-  )}:${pad(d.getMinutes())}`;
-}
-
-function formatRange(startIso: string, endIso: string | null): string {
-  const start = new Date(startIso);
-  const day = start.toLocaleDateString(undefined, {
-    weekday: 'short',
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric',
-  });
-  const time = (d: Date) => d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
-  if (!endIso) return `${day}, ${time(start)}`;
-  const end = new Date(endIso);
-  const sameDay = end.toDateString() === start.toDateString();
-  return sameDay
-    ? `${day}, ${time(start)} – ${time(end)}`
-    : `${day}, ${time(start)} – ${end.toLocaleDateString()} ${time(end)}`;
-}

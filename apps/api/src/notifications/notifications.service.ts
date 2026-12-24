@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 
 /**
@@ -26,15 +27,52 @@ export class NotificationsService {
   }
 
   /**
-   * Produce a shareable invitation link. This is always available (it is just
-   * a URL), independent of email/SMS providers.
-   *
-   * TODO(Phase 5, §5.4): build the real public invitation URL from the
-   * invitation token once the public page route is finalized.
+   * The public invitation URL, <web origin>/i/<token>. This is the only thing
+   * a QR code or shared link contains. The origin is PUBLIC_WEB_URL, falling
+   * back to BETTER_AUTH_URL (also the browser-facing origin).
    */
   buildShareLink(invitationToken: string): string {
-    const base = process.env.PUBLIC_WEB_URL ?? 'http://localhost:3000';
-    return `${base}/i/${invitationToken}`;
+    return `${publicWebOrigin()}/i/${encodeURIComponent(invitationToken)}`;
+  }
+
+  /**
+   * Share links for WhatsApp and Telegram. These only open the app with a
+   * prepared message; the organizer still presses send, and WedLink never
+   * learns whether the message arrived.
+   * A phone stored in international form (+2519...) pre-selects the WhatsApp
+   * chat; local numbers cannot be converted safely, so they are left out.
+   */
+  buildShareUrls(link: string, message: string, phone?: string | null) {
+    const text = `${message}\n${link}`;
+    const waNumber = phone && phone.startsWith('+') ? phone.slice(1) : '';
+    return {
+      link,
+      whatsapp: `https://wa.me/${waNumber}?text=${encodeURIComponent(text)}`,
+      telegram:
+        `https://t.me/share/url?url=${encodeURIComponent(link)}` +
+        `&text=${encodeURIComponent(message)}`,
+    };
+  }
+
+  /**
+   * Record that an organizer shared an invitation link by hand (copy link,
+   * WhatsApp, Telegram). Delivery is unknown, so the status is NOT_TRACKED,
+   * never SENT (spec §14). The token is not stored here: after a token
+   * regeneration this log must not hold a usable copy.
+   */
+  async recordLinkShared(
+    params: { weddingId: string; invitationId: string; channel: string; actorUserId: string },
+    tx: Prisma.TransactionClient = this.prisma,
+  ): Promise<void> {
+    await tx.notification.create({
+      data: {
+        weddingId: params.weddingId,
+        type: 'INVITATION_LINK_SHARED',
+        channel: params.channel,
+        payload: { invitationId: params.invitationId, sharedBy: params.actorUserId },
+        deliveryStatus: 'NOT_TRACKED',
+      },
+    });
   }
 
   /**
@@ -92,4 +130,10 @@ export class NotificationsService {
     });
     return { deliveryStatus: status };
   }
+}
+
+/** Browser-facing origin without a trailing slash. */
+export function publicWebOrigin(): string {
+  const raw = process.env.PUBLIC_WEB_URL || process.env.BETTER_AUTH_URL || 'http://localhost:3000';
+  return raw.replace(/\/+$/, '');
 }

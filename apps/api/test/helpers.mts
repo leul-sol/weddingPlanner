@@ -192,6 +192,36 @@ export class Client {
     return { status: res.status, headers: res.headers, text, json };
   }
 
+  /** Multipart upload of one file, like a browser <input type="file">. */
+  async upload(
+    urlPath: string,
+    fileName: string,
+    bytes: Uint8Array,
+    field = 'file',
+  ): Promise<Res> {
+    const form = new FormData();
+    form.append(field, new Blob([bytes]), fileName);
+    const h: Record<string, string> = { origin: ORIGIN };
+    if (this.cookies.size > 0) h.cookie = this.cookieHeader();
+    const res = await fetch(BASE + urlPath, { method: 'POST', headers: h, body: form });
+    const text = await res.text();
+    let json: unknown = undefined;
+    try {
+      json = JSON.parse(text);
+    } catch {
+      // not JSON
+    }
+    return { status: res.status, headers: res.headers, text, json };
+  }
+
+  /** GET returning the raw response bytes (file downloads). */
+  async download(urlPath: string): Promise<{ status: number; headers: Headers; body: Buffer }> {
+    const h: Record<string, string> = { origin: ORIGIN };
+    if (this.cookies.size > 0) h.cookie = this.cookieHeader();
+    const res = await fetch(BASE + urlPath, { headers: h });
+    return { status: res.status, headers: res.headers, body: Buffer.from(await res.arrayBuffer()) };
+  }
+
   get(urlPath: string, headers?: Record<string, string>): Promise<Res> {
     return this.request('GET', urlPath, undefined, headers);
   }

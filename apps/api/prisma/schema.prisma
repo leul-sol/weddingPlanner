@@ -321,6 +321,10 @@ model Invitation {
   personalMessage String?
   publishedAt  DateTime?
   revokedAt    DateTime?
+  /// Last time an organizer shared the link (copy, WhatsApp, Telegram).
+  /// Sharing is not delivery: nothing here means the guest received it.
+  lastSharedAt DateTime?
+  shareCount   Int              @default(0)
   createdAt    DateTime         @default(now())
   updatedAt    DateTime         @updatedAt
 
@@ -492,7 +496,8 @@ model Notification {
   type      String
   channel   String // LINK | WHATSAPP | EMAIL | SMS
   payload   Json
-  deliveryStatus String @default("PENDING") // PENDING | SENT | FAILED | MOCK
+  // PENDING | SENT | FAILED | MOCK | NOT_TRACKED (link shared by hand; delivery unknown)
+  deliveryStatus String @default("PENDING")
   createdAt DateTime @default(now())
 
   @@index([weddingId])

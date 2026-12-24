@@ -1,7 +1,9 @@
+import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { serverGet } from '@/lib/server-api';
 import { WeddingPermission } from '@wedlink/shared';
-import { WeddingAccess, WeddingDashboard } from '@/lib/api';
+import { formatCalendarDate, formatEventRange, zoneLabel } from '@wedlink/shared';
+import { RsvpSummary, WeddingAccess, WeddingDashboard } from '@/lib/api';
 import { EventsSection } from '@/components/EventsSection';
 
 interface WeddingDetail {
@@ -10,6 +12,7 @@ interface WeddingDetail {
   groomName: string;
   brideName: string;
   date: string;
+  timeZone: string;
   venueName: string | null;
   status: string;
   access: WeddingAccess;
@@ -28,6 +31,10 @@ export default async function WeddingDashboardPage({
   const dash = await serverGet<WeddingDashboard>(
     `/weddings/${weddingId}/dashboard`,
   );
+  const canViewRsvp = wedding.access.permissions.includes(WeddingPermission.RSVP_VIEW);
+  const rsvp = canViewRsvp
+    ? await serverGet<RsvpSummary>(`/weddings/${weddingId}/rsvp/summary`)
+    : null;
 
   return (
     <div>
@@ -37,11 +44,7 @@ export default async function WeddingDashboardPage({
             {wedding.groomName} &amp; {wedding.brideName}
           </h1>
           <p className="mt-1 text-ink/60">
-            {new Date(wedding.date).toLocaleDateString(undefined, {
-              year: 'numeric',
-              month: 'long',
-              day: 'numeric',
-            })}
+            {formatCalendarDate(wedding.date)}
             {wedding.venueName ? ` · ${wedding.venueName}` : ''}
           </p>
         </div>
@@ -55,7 +58,7 @@ export default async function WeddingDashboardPage({
           <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <Metric label="Registered guests" value={dash.guests} />
             <Metric label="Invitations" value={dash.invitations} />
-            <Metric label="Invitations sent" value={dash.invitesSent} />
+            <Metric label="Invitations published" value={dash.invitesSent} />
             <Metric label="Events" value={dash.events} />
             <Metric label="RSVP confirmed" value={dash.rsvp.confirmed} />
             <Metric label="RSVP pending" value={dash.rsvp.pending} />
@@ -76,8 +79,50 @@ export default async function WeddingDashboardPage({
         </>
       )}
 
+      {rsvp && (
+        <section className="card mt-8">
+          <h2 className="font-serif text-xl font-semibold text-ink">RSVP</h2>
+          <p className="mt-1 text-sm text-ink/60">
+            {rsvp.people.confirmed} of {rsvp.people.invited}{' '}
+            {rsvp.people.invited === 1 ? 'person' : 'people'} confirmed ·{' '}
+            {rsvp.invitations.confirmed} coming, {rsvp.invitations.declined} declined,{' '}
+            {rsvp.invitations.pending} not answered (of {rsvp.invitations.published} published
+            invitations)
+          </p>
+          <p className="mt-2 text-sm text-ink/60">
+            {!rsvp.window.open
+              ? rsvp.window.closedReason === 'WEDDING_ENDED'
+                ? 'RSVP is closed: the wedding is marked completed.'
+                : 'RSVP is closed: the deadline has passed.'
+              : rsvp.window.deadline
+                ? `Guests can answer until ${formatEventRange(
+                    rsvp.window.deadline,
+                    null,
+                    rsvp.window.timeZone,
+                  )} (${zoneLabel(rsvp.window.deadline, rsvp.window.timeZone)}).`
+                : 'No RSVP deadline: guests can answer or change their answer at any time.'}
+          </p>
+        </section>
+      )}
+
+      {wedding.access.permissions.includes(WeddingPermission.INVITES_MANAGE) && (
+        <Link
+          href={`/dashboard/weddings/${wedding.id}/invitations`}
+          className="card mt-8 flex items-center justify-between transition-colors hover:border-gold"
+        >
+          <div>
+            <h2 className="font-serif text-xl font-semibold text-ink">Invitations</h2>
+            <p className="mt-1 text-sm text-ink/60">
+              Create, publish and share invitations and QR codes for your guests.
+            </p>
+          </div>
+          <span className="text-gold-dark">Manage →</span>
+        </Link>
+      )}
+
       <EventsSection
         weddingId={wedding.id}
+        timeZone={wedding.timeZone}
         canManage={wedding.access.permissions.includes(
           WeddingPermission.EVENTS_MANAGE,
         )}

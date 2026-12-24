@@ -21,7 +21,17 @@ import {
   RSVPStatus,
   DEFAULT_ROLE_PERMISSIONS,
   DEFAULT_GUEST_CATEGORIES,
+  wallTimeToDate,
 } from '@wedlink/shared';
+
+const TIME_ZONE = 'Africa/Addis_Ababa';
+
+/** Wall-clock time in the wedding's zone, independent of the seeding machine's zone. */
+function at(date: string, time: string): Date {
+  const d = wallTimeToDate(`${date}T${time}`, TIME_ZONE);
+  if (!d) throw new Error(`Bad seed time ${date} ${time}`);
+  return d;
+}
 
 const prisma = new PrismaClient();
 
@@ -94,7 +104,7 @@ async function seedWedding(spec: WeddingSpec, organizerId: string) {
       date: new Date(spec.date),
       startTime: '16:00',
       endTime: '23:00',
-      timeZone: 'Africa/Addis_Ababa',
+      timeZone: TIME_ZONE,
       venueName: spec.venue,
       venueAddress: `${spec.venue}, Addis Ababa`,
       theme: 'LUXURY_GOLD',
@@ -128,7 +138,7 @@ async function seedWedding(spec: WeddingSpec, organizerId: string) {
     data: {
       weddingId: wedding.id,
       name: 'Wedding Ceremony',
-      startsAt: new Date(spec.date + 'T16:00:00'),
+      startsAt: at(spec.date, '16:00'),
       venueName: spec.venue,
       openToAllGuests: true,
     },
@@ -137,7 +147,7 @@ async function seedWedding(spec: WeddingSpec, organizerId: string) {
     data: {
       weddingId: wedding.id,
       name: 'Reception',
-      startsAt: new Date(spec.date + 'T19:00:00'),
+      startsAt: at(spec.date, '19:00'),
       venueName: spec.venue,
       openToAllGuests: false,
     },
