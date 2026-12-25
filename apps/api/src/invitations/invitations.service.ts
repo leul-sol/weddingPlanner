@@ -19,7 +19,7 @@ import {
   UpdateInvitationDto,
 } from './dto/invitation.dto';
 import { qrPng, qrSvg } from './qr';
-import { loadPublicInvitation } from './public-invitation';
+import { assertPublicToken, loadPublicInvitation } from './public-invitation';
 
 /** Links and named attendees, loaded with every invitation. */
 const invitationRelations = {
@@ -533,6 +533,23 @@ export class InvitationsService {
    */
   getByPublicToken(token: string) {
     return loadPublicInvitation(this.prisma, token);
+  }
+
+  /**
+   * PUBLIC: the guest's own QR code, to show at the entrance. Same image as
+   * the organizer's (the public URL only), and only while the invitation
+   * opens: drafts, revoked and replaced links get the same 404 as the page.
+   */
+  async publicQrCode(token: string, format: 'png' | 'svg', size: number = QR_PNG_SIZE.default) {
+    await assertPublicToken(this.prisma, token);
+    const url = this.notifications.buildShareLink(token);
+    return format === 'png'
+      ? { body: qrPng(url, size), contentType: 'image/png', fileName: 'wedding-invitation-qr.png' }
+      : {
+          body: Buffer.from(qrSvg(url), 'utf8'),
+          contentType: 'image/svg+xml; charset=utf-8',
+          fileName: 'wedding-invitation-qr.svg',
+        };
   }
 
   // ── helpers ──

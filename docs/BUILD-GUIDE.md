@@ -27,7 +27,7 @@ patterns in `apps/api/src/weddings` and `apps/api/src/admin`.
 | `guests` | §6 | Guest CRUD, categories, Excel/CSV import workflow, export |
 | `invitations` | §5, §8.1 | Create (with opaque token), publish/unpublish, revoke, regenerate token, public page by token |
 | `rsvp` | §7 | Public RSVP by token with allowance enforcement, organizer summary |
-| `templates` | §5.1–§5.2 | Global template library + per-wedding customization |
+| `templates` | §5.1–§5.2 | Global template library + per-wedding customization ✅ (slice 8: designer with live preview, English/Amharic; `test/templates.e2e.test.mts`) |
 
 Key rules:
 - Guest import must not silently create duplicates or mis-assign weddings (§6.3).
@@ -38,7 +38,7 @@ Acceptance: #7–#11. Relevant test scenarios: 2, 11.
 
 ---
 
-## Phase 3 — Check-in 🔲
+## Phase 3 — Check-in ✅ (slice 5; reports export is slice 9)
 
 | Stub module | Spec | Implement |
 |---|---|---|
@@ -104,14 +104,14 @@ Multi-wedding isolation
 
 Invitations
 7. Each active invitation has a unique secure token ✅ (slice 3: 256-bit random, unique index, regenerate replaces it)
-8. Revoked invitations cannot be checked in 🔲
+8. Revoked invitations cannot be checked in ✅ (slice 5)
 9. Guests reach the correct personalized invitation ✅ (slice 4: `/i/<token>`, published only, safe fields only)
 10. Updating wedding details updates the published invitation ✅ (slice 4: the page always reads live data)
-11. Invitation allowances enforced by the backend ✅ for configuration (slice 3) and RSVP (slice 4, row-locked); check-in enforcement 🔲
+11. Invitation allowances enforced by the backend ✅ for configuration (slice 3) and RSVP (slice 4, row-locked) and check-in (slice 5, row-locked)
 
 QR verification
 12–17. Valid check-in, invalid/revoked rejection, no duplicate, group support,
-no over-allowance under concurrency, event-specific access 🔲
+no over-allowance under concurrency, event-specific access ✅ (slice 5; `test/checkin.e2e.test.mts` covers Scenarios 3–8)
 
 Albums
 18–22. Album belongs to wedding, private protection, guest-upload settings,

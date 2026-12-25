@@ -4,3 +4,6 @@ export * from './guests';
 export * from './invitations';
 export * from './rsvp';
 export * from './time';
+export * from './checkin';
+export * from './templates';
+export * from './guest-strings';

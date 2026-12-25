@@ -11,6 +11,7 @@
   "dependencies": {
     "@wedlink/shared": "workspace:*",
     "next": "^15.1.3",
+    "qr": "0.7.2",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },

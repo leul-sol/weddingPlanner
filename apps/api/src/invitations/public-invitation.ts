@@ -1,6 +1,12 @@
 import { NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { InvitationStatus, RsvpClosedReason, WeddingStatus } from '@wedlink/shared';
+import {
+  InvitationStatus,
+  RsvpClosedReason,
+  WeddingStatus,
+  builtInTemplate,
+  normalizeTemplateConfig,
+} from '@wedlink/shared';
 
 /**
  * The guest-facing view of an invitation, resolved by its opaque token
@@ -69,6 +75,7 @@ const publicSelect = {
       mapUrl: true,
       contactInfo: true,
       theme: true,
+      invitationTemplate: { select: { key: true, config: true } },
       defaultLanguage: true,
       rsvpDeadline: true,
       rsvpRequired: true,
@@ -102,8 +109,19 @@ export async function loadPublicInvitation(
     throw unavailable();
   }
 
-  const { id: weddingId, status: weddingStatus, rsvpDeadline, rsvpRequired, ...wedding } =
-    inv.wedding;
+  const {
+    id: weddingId,
+    status: weddingStatus,
+    rsvpDeadline,
+    rsvpRequired,
+    theme,
+    invitationTemplate,
+    ...wedding
+  } = inv.wedding;
+  // The chosen design, else the built-in named by the legacy theme field.
+  const template = invitationTemplate
+    ? normalizeTemplateConfig(invitationTemplate.config, invitationTemplate.key ?? theme)
+    : builtInTemplate(theme);
   const linked = inv.events.map((e) => e.eventId);
   // Events the invitation admits to: linked ones plus open-to-all ones.
   const events = await db.weddingEvent.findMany({
@@ -130,6 +148,7 @@ export async function loadPublicInvitation(
       language: inv.guest.language,
     },
     wedding,
+    template,
     events,
     rsvp: inv.rsvp,
     rsvpWindow: {
@@ -142,3 +161,23 @@ export async function loadPublicInvitation(
 }
 
 export type PublicInvitation = Awaited<ReturnType<typeof loadPublicInvitation>>;
+
+/**
+ * The token, if it opens a published invitation of a visible wedding (the
+ * same rule as the guest page). Used for the guest's own QR code image.
+ */
+export async function assertPublicToken(db: Prisma.TransactionClient, token: string): Promise<string> {
+  if (!isPlausibleToken(token)) throw unavailable();
+  const inv = await db.invitation.findUnique({
+    where: { token },
+    select: { status: true, displayName: true, wedding: { select: { status: true } } },
+  });
+  if (
+    !inv ||
+    inv.status !== InvitationStatus.PUBLISHED ||
+    HIDDEN_WEDDING_STATUSES.includes(inv.wedding.status)
+  ) {
+    throw unavailable();
+  }
+  return inv.displayName;
+}

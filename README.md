@@ -192,9 +192,36 @@ Auth and must send an `Origin` header listed in `CORS_ORIGIN`.
 | GET  | `/weddings/:weddingId/rsvp/summary` | RSVP counts (invitations and people) for published invitations, deadline state | `RSVP_VIEW` |
 | GET  | `/public/invitations/:token` | Guest invitation page data: safe fields only, published invitations only; same 404 for every invalid link | Token only |
 | POST | `/public/rsvp/:token` | Guest RSVP `{status: CONFIRMED\|DECLINED, confirmedCount, dietaryNotes?, accessibility?}`; count ≤ allowance; 409 after the deadline or once the wedding is COMPLETED | Token only |
+| POST | `/weddings/:weddingId/events/:eventId/checkin/verify` | Preview a scan `{code}` (QR URL or bare token) or a search pick `{invitationId}`; writes nothing | `CHECKIN_SCAN` |
+| POST | `/weddings/:weddingId/events/:eventId/checkin/admit` | Admit `{code\|invitationId, count, names?, mainGuestPresent?, requestId?}`; row-locked, never exceeds the allowance for that event; same `requestId` = same result | `CHECKIN_SCAN` |
+| GET  | `/weddings/:weddingId/events/:eventId/checkin/search?q=` | Manual search of this wedding's invitations (name, listed attendee, phone) | `CHECKIN_SCAN` |
+| GET  | `/weddings/:weddingId/events/:eventId/checkin/status` | Live figures: checked in, expected seats, RSVP confirmed | `CHECKIN_SCAN` |
+| GET  | `/weddings/:weddingId/events/:eventId/checkin/report` | Attendance trail (latest 500 records, rejections by type) | `REPORTS_VIEW` |
+| GET  | `/templates` | Built-in template library (read-only) | Authenticated |
+| GET  | `/weddings/:weddingId/templates` | Library + this wedding's own designs + the one guests see | `WEDDING_EDIT` |
+| POST | `/weddings/:weddingId/templates/:templateId/customize` | Copy a library design (or own design) into this wedding; max 20 per wedding | `WEDDING_EDIT` |
+| PATCH/DELETE | `/weddings/:weddingId/templates/:templateId` | Edit `{name, config}` / delete one of this wedding's designs (library: 404) | `WEDDING_EDIT` |
+| POST | `/weddings/:weddingId/templates/:templateId/use` | Make a library or own design the one guests see | `WEDDING_EDIT` |
 | GET  | `/admin/stats` | Platform-wide statistics | `SUPER_ADMIN` |
 
 All dashboard and stats figures are computed from real database records.
+
+**Invitation designs.** A template config is data only: a layout from a
+fixed list, five `#RRGGBB` colours, fonts from a fixed list, and plain-text
+wording in English and Amharic (`{guest}`, `{groom}`, `{bride}` are filled
+in). It is validated by `validateTemplateConfig()` in `@wedlink/shared` and
+rendered as text, so a template cannot inject HTML or CSS. The library lives
+in code (`BUILT_IN_TEMPLATES`) and is written to the database by key on API
+start. Guests see the page in their own language (`Guest.language`) with a
+switch; Amharic dates use the Ethiopian calendar with the Gregorian date
+alongside.
+
+**Check-in results.** `verify` and `admit` answer 200 with an `outcome`:
+`VALID`, `ADMITTED`, `ALREADY_CHECKED_IN`, or `REJECTED_UNKNOWN` /
+`_REVOKED` (also drafts) / `_WRONG_WEDDING` / `_WRONG_EVENT` /
+`_ALLOWANCE_EXCEEDED`. 4xx means the request itself was wrong. Every refused
+admit on this wedding's invitations is stored as a `CheckInRecord`; unknown
+codes and other weddings' codes are not stored and reveal nothing.
 
 **Times.** Event times and the RSVP deadline are stored as instants. A value
 sent without `Z` or an offset (`2027-01-15T16:00`) is read in the wedding's
@@ -209,8 +236,6 @@ These routes exist, are guarded, and are reachable — their logic is a TODO.
 | Area | Example routes |
 |------|----------------|
 | Guests | `/weddings/:id/guests` (CRUD), `/guests/import`, `/guests/export` |
-| Templates | `/templates`, `/weddings/:id/templates/:tid/customize` |
-| Check-in | `/weddings/:id/events/:eid/checkin/{verify,admit,search,report}` |
 | Albums/Media | `/weddings/:id/albums` (+ media moderation), public `/public/albums/:token` |
 | Reports | `/weddings/:id/reports/{guests,attendance,rsvp,export}` |
 
@@ -262,11 +287,16 @@ logic TODO). Full detail in `docs/BUILD-GUIDE.md`.
 Stub endpoints return `501`. The following are explicitly **not** functional
 yet and must not be presented as working:
 
-- QR scanning (camera UI not built). QR *generation* works (slice 3).
-- The guest invitation page (`/i/<token>`) is English only; Amharic and
-  templates come with the invitation designer (slice 8). Organizers can set
-  the RSVP deadline through the API (`PATCH /weddings/:id`) but not yet in the
-  web app.
+- The camera scanner (`/dashboard/weddings/:id/checkin`) needs HTTPS (or
+  localhost): browsers block the camera on plain HTTP. Manual search and
+  handheld scanners work either way. Staff are not yet limited to specific
+  events (slice 6).
+- Designs apply per wedding; `Invitation.templateId` (a per-invitation
+  design) exists in the schema but is not used. Server error messages on the
+  guest page are English. The Amharic interface text
+  (`packages/shared/src/guest-strings.ts` and the template wording) should be
+  reviewed by a native speaker. Organizers can set the RSVP deadline through
+  the API (`PATCH /weddings/:id`) but not yet in the web app.
 - Album/media upload and object storage — `storage` ships a **mock** that
   returns fake `mock://` URLs and stores no bytes.
 - Email/SMS/WhatsApp delivery — `notifications` runs in **mock mode** when

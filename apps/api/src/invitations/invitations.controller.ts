@@ -199,4 +199,25 @@ export class PublicInvitationsController {
   getByToken(@Param('token') token: string) {
     return this.invitations.getByPublicToken(token);
   }
+
+  /** The guest's own entry QR code (same rules as the page). */
+  @Get(':token/qr.png')
+  async qrPng(
+    @Param('token') token: string,
+    @Query() query: QrQueryDto,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const file = await this.invitations.publicQrCode(token, 'png', query.size);
+    return sendImage(res, file, query.download === '1');
+  }
+
+  @Get(':token/qr.svg')
+  async qrSvg(
+    @Param('token') token: string,
+    @Query() query: QrQueryDto,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const file = await this.invitations.publicQrCode(token, 'svg');
+    return sendImage(res, file, query.download === '1');
+  }
 }

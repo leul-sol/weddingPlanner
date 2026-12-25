@@ -105,10 +105,25 @@ export default async function WeddingDashboardPage({
         </section>
       )}
 
+      {wedding.access.permissions.includes(WeddingPermission.GUESTS_VIEW) && (
+        <Link
+          href={`/dashboard/weddings/${wedding.id}/guests`}
+          className="card mt-8 flex items-center justify-between transition-colors hover:border-gold"
+        >
+          <div>
+            <h2 className="font-serif text-xl font-semibold text-ink">Guests</h2>
+            <p className="mt-1 text-sm text-ink/60">
+              Add, edit and organize guests; import from Excel or CSV; export the list.
+            </p>
+          </div>
+          <span className="text-gold-dark">Manage →</span>
+        </Link>
+      )}
+
       {wedding.access.permissions.includes(WeddingPermission.INVITES_MANAGE) && (
         <Link
           href={`/dashboard/weddings/${wedding.id}/invitations`}
-          className="card mt-8 flex items-center justify-between transition-colors hover:border-gold"
+          className="card mt-4 flex items-center justify-between transition-colors hover:border-gold"
         >
           <div>
             <h2 className="font-serif text-xl font-semibold text-ink">Invitations</h2>
@@ -117,6 +132,36 @@ export default async function WeddingDashboardPage({
             </p>
           </div>
           <span className="text-gold-dark">Manage →</span>
+        </Link>
+      )}
+
+      {wedding.access.permissions.includes(WeddingPermission.WEDDING_EDIT) && (
+        <Link
+          href={`/dashboard/weddings/${wedding.id}/design`}
+          className="card mt-4 flex items-center justify-between transition-colors hover:border-gold"
+        >
+          <div>
+            <h2 className="font-serif text-xl font-semibold text-ink">Invitation design</h2>
+            <p className="mt-1 text-sm text-ink/60">
+              Choose a template, customize it in English and Amharic, and preview it live.
+            </p>
+          </div>
+          <span className="text-gold-dark">Design →</span>
+        </Link>
+      )}
+
+      {wedding.access.permissions.includes(WeddingPermission.CHECKIN_SCAN) && (
+        <Link
+          href={`/dashboard/weddings/${wedding.id}/checkin`}
+          className="card mt-4 flex items-center justify-between transition-colors hover:border-gold"
+        >
+          <div>
+            <h2 className="font-serif text-xl font-semibold text-ink">Entrance check-in</h2>
+            <p className="mt-1 text-sm text-ink/60">
+              Scan invitation QR codes at the door, or find guests by name.
+            </p>
+          </div>
+          <span className="text-gold-dark">Open →</span>
         </Link>
       )}
 

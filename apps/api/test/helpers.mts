@@ -71,7 +71,9 @@ async function waitForHealth(
   child: ChildProcess,
   output: () => string,
 ): Promise<void> {
-  const deadline = Date.now() + 30_000;
+  // Cold starts can take well over 30 s on slower Windows machines (file
+  // scanning of node_modules), which used to cancel whole suites.
+  const deadline = Date.now() + 90_000;
   while (Date.now() < deadline) {
     if (child.exitCode !== null) {
       throw new Error(`API exited during startup:\n${output()}`);
@@ -85,7 +87,7 @@ async function waitForHealth(
     await new Promise((resolve) => setTimeout(resolve, 300));
   }
   child.kill();
-  throw new Error(`API did not start within 30 seconds:\n${output()}`);
+  throw new Error(`API did not start within 90 seconds:\n${output()}`);
 }
 
 export interface TestEnv {

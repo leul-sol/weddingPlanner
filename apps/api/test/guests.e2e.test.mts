@@ -653,3 +653,30 @@ describe('export', () => {
     ]);
   });
 });
+
+describe('guest list invitation status', () => {
+  it('shows each guest’s invitation and RSVP status, never the token', async () => {
+    const dawit = await env.prisma.invitation.findFirstOrThrow({
+      where: { weddingId: weddingA, displayName: 'Dawit Bekele' },
+    });
+    await env.prisma.rSVPResponse.update({
+      where: { invitationId: dawit.id },
+      data: { status: 'CONFIRMED', confirmedCount: 2 },
+    });
+    const r = await abebe.get(`${guests(weddingA)}?search=Dawit&pageSize=100`);
+    assert.equal(r.status, 200, r.text);
+    const row = r.json.data.find((g: { id: string }) => g.id === dawit.guestId);
+    assert.deepEqual(row.invitation, {
+      id: dawit.id,
+      status: 'PUBLISHED',
+      type: 'GROUP',
+      maxAttendees: 3,
+      rsvp: { status: 'CONFIRMED', confirmedCount: 2 },
+    });
+    assert.ok(!r.text.includes(dawit.token), 'no token in the guest list');
+
+    const fresh = await abebe.post(guests(weddingA), { firstName: 'Uninvited' });
+    const list = await abebe.get(`${guests(weddingA)}?search=Uninvited`);
+    assert.equal(list.json.data.find((g: { id: string }) => g.id === fresh.json.id).invitation, null);
+  });
+});

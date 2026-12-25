@@ -151,6 +151,33 @@ describe('guest invitation page', () => {
     assert.equal((await guest.get(page(fresh))).status, 200);
   });
 
+  it('gives the guest the same QR code the organizer sees, uncached', async () => {
+    const svg = await guest.download(`${page(selam.token)}/qr.svg`);
+    assert.equal(svg.status, 200);
+    assert.match(svg.headers.get('content-type') ?? '', /image\/svg\+xml/);
+    assert.equal(svg.headers.get('cache-control'), 'no-store');
+    const organizers = await abebe.download(`/weddings/${weddingA}/invitations/${selam.id}/qr.svg`);
+    assert.equal(svg.body.toString(), organizers.body.toString(), 'same content: the public link only');
+
+    const png = await guest.download(`${page(selam.token)}/qr.png?size=1024&download=1`);
+    assert.equal(png.status, 200);
+    assert.equal(png.headers.get('content-type'), 'image/png');
+    assert.match(png.headers.get('content-disposition') ?? '', /^attachment;/);
+    assert.deepEqual([...png.body.subarray(0, 4)], [0x89, 0x50, 0x4e, 0x47]);
+  });
+
+  it('gives no QR code for draft, revoked or unknown links', async () => {
+    const revoked = await publishedInvitation('QrRevoked');
+    await abebe.post(`/weddings/${weddingA}/invitations/${revoked.id}/revoke`);
+    const draftGuest = await abebe.post(`/weddings/${weddingA}/guests`, { firstName: 'QrDraft' });
+    const draft = await abebe.post(`/weddings/${weddingA}/invitations`, { guestId: draftGuest.json.id });
+    const draftToken = (await env.prisma.invitation.findUniqueOrThrow({ where: { id: draft.json.id } })).token;
+    for (const token of [revoked.token, draftToken, 'C'.repeat(43), 'bad']) {
+      assert.equal((await guest.download(`${page(token)}/qr.svg`)).status, 404, token);
+      assert.equal((await guest.download(`${page(token)}/qr.png`)).status, 404, token);
+    }
+  });
+
   it('hides invitations of archived or suspended weddings', async () => {
     for (const status of ['ARCHIVED', 'SUSPENDED']) {
       await env.prisma.wedding.update({ where: { id: weddingA }, data: { status: status as never } });

@@ -206,7 +206,11 @@ model Wedding {
   mapUrl         String?
   contactInfo    String?
   coverImageKey  String?
+  /// Built-in template key used when no template is chosen (legacy default).
   theme          String        @default("LUXURY_GOLD")
+  /// The invitation design guests see: a global template or one of this wedding's own.
+  invitationTemplateId String?
+  invitationTemplate   InvitationTemplate? @relation("WeddingActiveTemplate", fields: [invitationTemplateId], references: [id], onDelete: SetNull)
   defaultLanguage GuestLanguage @default(EN)
   albumPrivacy   AlbumPrivacy  @default(PRIVATE)
   rsvpDeadline   DateTime?
@@ -222,6 +226,7 @@ model Wedding {
 
   memberships WeddingMembership[]
   events      WeddingEvent[]
+  customTemplates InvitationTemplate[] @relation("WeddingCustomTemplates")
   guests      Guest[]
   guestCategories GuestCategory[]
   invitations Invitation[]
@@ -399,8 +404,13 @@ model CheckInRecord {
   @@index([eventId])
 }
 
+/// Invitation designs. Global ones (isGlobal, weddingId null) are the shared
+/// library, written from code by key on API start and never edited through
+/// the API. A wedding customizes by copying one (isGlobal false, weddingId set).
 model InvitationTemplate {
   id        String   @id @default(cuid())
+  /// Stable key of a built-in global template (e.g. LUXURY_GOLD); null for copies.
+  key       String?  @unique
   name      String
   isGlobal  Boolean  @default(true) // reusable across all weddings
   weddingId String? // non-null when a wedding-specific customization
@@ -408,7 +418,9 @@ model InvitationTemplate {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  invitations Invitation[]
+  wedding         Wedding?     @relation("WeddingCustomTemplates", fields: [weddingId], references: [id], onDelete: Cascade)
+  invitations     Invitation[]
+  activeInWedding Wedding[]    @relation("WeddingActiveTemplate")
 
   @@index([weddingId])
 }

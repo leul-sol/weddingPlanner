@@ -107,7 +107,19 @@ export class GuestsService {
         orderBy,
         skip: (page - 1) * pageSize,
         take: pageSize,
-        select: guestSelect,
+        select: {
+          ...guestSelect,
+          // Invitation and RSVP status for the guest list (spec §6.1). No token.
+          invitation: {
+            select: {
+              id: true,
+              status: true,
+              type: true,
+              maxAttendees: true,
+              rsvp: { select: { status: true, confirmedCount: true } },
+            },
+          },
+        },
       }),
     ]);
     return {

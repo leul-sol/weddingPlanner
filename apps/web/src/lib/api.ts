@@ -1,3 +1,5 @@
+import type { TemplateConfig } from '@wedlink/shared';
+
 /**
  * Browser-side API client. All requests go to same-origin /api/* which
  * Next.js rewrites to the NestJS backend, so httpOnly auth cookies are sent
@@ -213,6 +215,8 @@ export interface PublicInvitation {
     venueName: string | null;
     venueAddress: string | null;
   }[];
+  /** The wedding's design (validated config). */
+  template: TemplateConfig;
   rsvp: RsvpAnswerView | null;
   rsvpWindow: {
     open: boolean;
@@ -270,4 +274,226 @@ export interface PlatformStats {
   totalInvitations: number;
   totalCheckIns: number;
   storageBytes: number;
+}
+
+// ── Entrance check-in (slice 5) ──
+
+export type CheckinOutcome =
+  | 'VALID'
+  | 'ADMITTED'
+  | 'ALREADY_CHECKED_IN'
+  | 'REJECTED_UNKNOWN'
+  | 'REJECTED_REVOKED'
+  | 'REJECTED_WRONG_WEDDING'
+  | 'REJECTED_WRONG_EVENT'
+  | 'REJECTED_ALLOWANCE_EXCEEDED';
+
+/** POST .../checkin/verify and .../checkin/admit. Refusals are results, not errors. */
+export interface CheckinResult {
+  outcome: CheckinOutcome;
+  message: string;
+  event: { id: string; name: string };
+  /** Null for unknown codes and other weddings' invitations. */
+  invitation: {
+    id: string;
+    displayName: string;
+    guestName: string;
+    category: string | null;
+    status: InvitationStatus;
+    type: InvitationType;
+    maxAttendees: number;
+    mainGuestMustAttend: boolean;
+    allowDoorAddons: boolean;
+    attendees: { id: string; name: string; checkedIn: boolean }[];
+    doorNames: string[];
+    rsvp: { status: RsvpStatus; confirmedCount: number } | null;
+    /** Already admitted to this event. */
+    admitted: number;
+    remaining: number;
+    allowedEvents: string[];
+  } | null;
+  lastCheckIn: { at: string; staffName: string } | null;
+  eventTotals: { admitted: number };
+  admittedNow: number;
+  /** True when the same requestId was already processed. */
+  replayed: boolean;
+}
+
+export interface CheckinSearchRow {
+  id: string;
+  displayName: string;
+  guestName: string;
+  category: string | null;
+  status: InvitationStatus;
+  type: InvitationType;
+  maxAttendees: number;
+  admitted: number;
+  invitedToEvent: boolean;
+  attendeeNames: string[];
+  rsvp: { status: RsvpStatus; confirmedCount: number } | null;
+}
+
+export interface CheckinStatus {
+  event: { id: string; name: string; startsAt: string };
+  admitted: number;
+  invitationsCheckedIn: number;
+  /** Published invitations admitted to this event. */
+  invitations: number;
+  seats: number;
+  rsvpConfirmed: number;
+}
+
+export interface CheckinReport extends CheckinStatus {
+  rejections: Partial<Record<string, number>>;
+  records: {
+    id: string;
+    at: string;
+    result: string;
+    outcome: string;
+    invitationId: string;
+    displayName: string;
+    name: string | null;
+    doorAddition: boolean;
+    staffName: string;
+  }[];
+  limited: boolean;
+}
+
+// ── Invitation designer (slice 8) ──
+
+export interface InvitationTemplate {
+  id: string;
+  /** Built-in key; null for a wedding's own copy. */
+  key: string | null;
+  name: string;
+  isGlobal: boolean;
+  config: TemplateConfig;
+  updatedAt: string;
+}
+
+/** GET /weddings/:id/templates (WEDDING_EDIT). */
+export interface WeddingTemplates {
+  library: InvitationTemplate[];
+  custom: InvitationTemplate[];
+  /** The design guests see. */
+  activeTemplateId: string | null;
+}
+
+// ── Guests (slice 2 API, screens added later) ──
+
+export type GuestLanguageCode = 'EN' | 'AM';
+
+export interface Guest {
+  id: string;
+  weddingId: string;
+  firstName: string;
+  lastName: string | null;
+  displayName: string | null;
+  phone: string | null;
+  email: string | null;
+  language: GuestLanguageCode;
+  notes: string | null;
+  createdAt: string;
+  updatedAt: string;
+  category: { id: string; name: string } | null;
+}
+
+/** A row of GET /weddings/:id/guests. */
+export interface GuestListRow extends Guest {
+  invitation: {
+    id: string;
+    status: InvitationStatus;
+    type: InvitationType;
+    maxAttendees: number;
+    rsvp: { status: RsvpStatus; confirmedCount: number } | null;
+  } | null;
+}
+
+export interface GuestList {
+  data: GuestListRow[];
+  pagination: { page: number; pageSize: number; total: number; pages: number };
+}
+
+export interface GuestCategory {
+  id: string;
+  name: string;
+  guestCount: number;
+}
+
+export type ImportField =
+  | 'firstName'
+  | 'lastName'
+  | 'fullName'
+  | 'displayName'
+  | 'phone'
+  | 'email'
+  | 'category'
+  | 'language'
+  | 'notes';
+
+/** POST .../guests/import/parse */
+export interface ImportParse {
+  fileName: string;
+  kind: 'csv' | 'xlsx';
+  headers: string[];
+  rows: string[][];
+  lines: number[];
+  suggestedMapping: (ImportField | null)[];
+}
+
+export interface ImportRowResult {
+  index: number;
+  line: number;
+  status: 'valid' | 'invalid' | 'duplicate';
+  excluded: boolean;
+  errors: string[];
+  guest: {
+    firstName: string | null;
+    lastName: string | null;
+    displayName: string | null;
+    phone: string | null;
+    email: string | null;
+    category: string | null;
+    language: GuestLanguageCode;
+    notes: string | null;
+  };
+  duplicateOf?:
+    | { source: 'existing'; field: 'phone' | 'email'; guestId: string; name: string }
+    | { source: 'file'; field: 'phone' | 'email'; line: number };
+}
+
+/** POST .../guests/import/preview */
+export interface ImportPreview {
+  rows: ImportRowResult[];
+  summary: { total: number; valid: number; invalid: number; duplicates: number; excluded: number };
+  newCategories: string[];
+}
+
+/** POST .../guests/import */
+export interface ImportResult {
+  created: number;
+  excluded: number;
+  invalid: number;
+  duplicates: number;
+  total: number;
+  categoriesCreated: string[];
+  skipped: { line: number; status: 'invalid' | 'duplicate'; errors: string[] }[];
+}
+
+/** Multipart upload of one file (field "file") to /api<path>. */
+export async function uploadFile<T>(path: string, file: File): Promise<T> {
+  const form = new FormData();
+  form.append('file', file);
+  const res = await fetch(`/api${path}`, { method: 'POST', body: form, credentials: 'include' });
+  if (!res.ok) {
+    let message = res.status === 413 ? 'The file is too large.' : res.statusText;
+    try {
+      const body = await res.json();
+      message = Array.isArray(body.message) ? body.message.join(', ') : (body.message ?? message);
+    } catch {
+      /* not JSON */
+    }
+    throw new ApiError(res.status, message);
+  }
+  return res.json() as Promise<T>;
 }
